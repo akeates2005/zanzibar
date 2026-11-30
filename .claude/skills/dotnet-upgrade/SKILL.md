@@ -27,7 +27,7 @@ Written from the .NET 9 to 10 upgrade (commit `0ed7165`, 2026-11-20) and the .NE
 - Package versions and dependency ranges come from NuGet (`v3-flatcontainer`; see `CLAUDE.md`, "Claims"). Never
   recall them. Check that `Authzed.Net` still targets a framework the new TFM can consume (1.6.0 targets `net8.0`).
 - Check advisories for the pinned versions as well as the target ones, in the NuGet vulnerability feed **and** each
-  project's changelog. On 2026-11-30 the feed search did not show GHSA-6xq4-gr25-qg2x (section 4).
+  project's changelog. On 2026-11-30 the feed search did not show GHSA-6xq4-gr25-qg2x (`DECISIONS.md`, "OpenTelemetry 1.20").
 - Report what was read but not built. A docs-only assessment proves nothing about the analyzers or the OpenAPI output.
 
 ## 2. Install and pin the SDK
