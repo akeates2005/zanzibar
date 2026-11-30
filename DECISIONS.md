@@ -608,3 +608,25 @@ Authzed.Net 1.6.0, IdentityModel 8.23, xunit) are unchanged and build and pass o
   dashboard needs it.
 - **Not verified:** the 10.0 images, which are Ubuntu-based ([source](https://learn.microsoft.com/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)),
   still provide the non-root `app` user that both Dockerfiles switch to. Docker has never run here (D2, D3, D7).
+
+## OpenTelemetry 1.20 (2026-11-30)
+
+- **Why:** the pinned `OpenTelemetry.Instrumentation.AspNetCore` 1.15.2 is in the affected range of
+  [GHSA-6xq4-gr25-qg2x](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/security/advisories/GHSA-6xq4-gr25-qg2x)
+  (high; memory exhaustion through a route value named `page` on an endpoint with no route template). The app did not
+  appear affected: a search of `src/` found no such route. The NuGet vulnerability feed did not list the advisory when
+  searched on 2026-11-30.
+- **Versions:** the instrumentation is 1.20.2, the first fixed release. Extensions.Hosting and the OTLP, console and
+  in-memory exporters are 1.20.1.
+- **Not 1.21.0, deliberately (Andrew):** `OpenTelemetry.Api` 1.21.0 requires `System.Diagnostics.DiagnosticSource`
+  11.0.0 even for `net10.0` ([nuspec](https://api.nuget.org/v3-flatcontainer/opentelemetry.api/1.21.0/opentelemetry.api.nuspec)).
+  1.20.1 has no `net10.0` dependencies. This replaces the version, not the reasoning, in the Phase 6 note that kept
+  OpenTelemetry on 1.15.
+- **Behaviour changes accepted,** from the core changelogs: the OTLP exporter no longer follows redirects (1.20.1),
+  its default maximum request is 64 MiB instead of 128 MiB (1.18.0), and some attribute limits changed (1.20.0). The
+  app sets none of those options.
+- **Checked by running** 1.15 and then 1.20 against local SpiceDB: one unauthenticated request's server span had the same
+  tags and values (apart from ids and times) in a different order, and the OTLP exporter posted a request over
+  `http/protobuf` to a local listener containing the service name, the route and a `spicedb.` span name.
+- **Not verified:** a real collector, the OTLP gRPC protocol, and spans for authenticated or failed requests beyond
+  what `ObservabilityTests` asserts. No automated test covers the OTLP or console exporter.
