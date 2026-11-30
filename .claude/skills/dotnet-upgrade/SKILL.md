@@ -26,6 +26,8 @@ Written from the .NET 9 to 10 upgrade (commit `0ed7165`, 2026-11-20) and the .NE
   - OpenTelemetry instrumentation.
 - Package versions and dependency ranges come from NuGet (`v3-flatcontainer`; see `CLAUDE.md`, "Claims"). Never
   recall them. Check that `Authzed.Net` still targets a framework the new TFM can consume (1.6.0 targets `net8.0`).
+- Check advisories for the pinned versions as well as the target ones, in the NuGet vulnerability feed **and** each
+  project's changelog. On 2026-11-30 the feed search did not show GHSA-6xq4-gr25-qg2x (section 4).
 - Report what was read but not built. A docs-only assessment proves nothing about the analyzers or the OpenAPI output.
 
 ## 2. Install and pin the SDK
@@ -51,19 +53,50 @@ Written from the .NET 9 to 10 upgrade (commit `0ed7165`, 2026-11-20) and the .NE
 8. The full `CLAUDE.md` closing checklist (repeat runs, a run under load, a clean clone). Run the clean clone in the
    background, and don't start the app until it finishes (see the run-app skill).
 
-## 4. .NET 11 findings (assessed 2026-11-20 from the docs; not built)
+## 4. .NET 11 findings (assessed 2026-11-20, rechecked 2026-11-30; not built)
 
-- Support: 11 (STS) and 10 (LTS) both end on 2028-11-14, so there's no support gain. The recommendation was to stay
-  on 10. The next LTS is .NET 12.
+Versions and line numbers are as of 2026-11-30. Check them again before using them.
+
+- Support: .NET 11 (STS, released) and 10 (LTS) are both supported until November 2028
+  ([releases page](https://learn.microsoft.com/dotnet/core/releases-and-support)), so there's no support gain. The
+  recommendation is to stay on 10. The next LTS is .NET 12.
+- SDK: `dotnet-sdk-11.0` (11.0.100) is available from the `dotnet/backports` PPA already configured here. It was not
+  installed. Pin the 10.0.1xx band first (section 2).
 - Changes needed:
-  - `Poc.Infrastructure.csproj`: drop the DependencyInjection/Hosting/Logging `.Abstractions` references (NU1510,
-    which becomes an error under `TreatWarningsAsErrors`; not tested).
-  - `Program.cs:170`: `Dictionary<string, OpenApiMediaType>` becomes `IOpenApiMediaType` (Microsoft.OpenApi 3.x,
-    `[3.11.0, 4.0.0)`).
-  - OpenTelemetry 1.15.x to 1.21.0, the first version that supports net11. It needs core 1.21.0, and since 1.16.0 it
-    skips the HTTP tags ASP.NET Core now adds itself.
-- Biggest risk: runtime async changes `AsyncLocal` and `Activity.Current` flow, and the trace-id logging and
-  shared-static test lookups depend on it. Only repeated suite runs can settle it.
-- Checked and not affecting us: the `BackgroundService` failure exit code (all three services catch errors), empty
-  strings in chained configuration (no `AddConfiguration` calls), VSTest dropping Newtonsoft.Json, and the x86-64-v2
-  baseline (this CPU has AVX2).
+  - `Directory.Build.props`: `net11.0`.
+  - EF Core Sqlite, JwtBearer, AspNetCore.OpenApi and Mvc.Testing to 11.0.0. JwtBearer needs
+    `IdentityModel.Protocols.OpenIdConnect` 8.19.2 or later; the pinned 8.23.0 satisfies that.
+  - `Poc.Infrastructure.csproj:6-8`: drop the DependencyInjection/Hosting/Logging `.Abstractions` references, which
+    are now in the
+    [shared framework](https://learn.microsoft.com/dotnet/core/compatibility/extensions/11/extensions-in-shared-framework)
+    (NU1510, expected to fail under `TreatWarningsAsErrors`; not tested).
+  - `Program.cs:170`: `Dictionary<string, OpenApiMediaType>` should become a dictionary of `IOpenApiMediaType`
+    (AspNetCore.OpenApi 11.0.0 needs Microsoft.OpenApi `[3.11.0, 4.0.0)`; the edit itself is not re-sourced or tested).
+  - Dockerfile tags: `src/Poc.Api/Dockerfile:17,24` and `src/Poc.DevIssuer/Dockerfile:5,11` (untestable, D3 and D7).
+- Recommended: OpenTelemetry 1.20.x to 1.21.0. For the ASP.NET Core instrumentation, 1.21.0 is the first stable version
+  with a `net11.0` target
+  ([changelog](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/blob/main/src/OpenTelemetry.Instrumentation.AspNetCore/CHANGELOG.md)).
+  It needs core 1.21.0. Don't take it while on .NET 10: `OpenTelemetry.Api` 1.21.0 requires
+  `System.Diagnostics.DiagnosticSource` 11.0.0 even for `net10.0`
+  ([nuspec](https://api.nuget.org/v3-flatcontainer/opentelemetry.api/1.21.0/opentelemetry.api.nuspec)). Its 1.21.0-rc.1
+  also moved provider start-up earlier in host start (`OpenTelemetry.Extensions.Hosting` changelog).
+- Optional, separate change: Authzed.Net 1.7.2 no longer depends on `Grpc.Core`. 1.6.0 targets `net8.0` and can stay.
+- Risks that only a build and repeated suite runs can settle:
+  - Runtime-async: ASP.NET Core's shared-framework libraries use it, and the
+    [release notes](https://learn.microsoft.com/aspnet/core/release-notes/aspnetcore-11) ask people to report
+    `ExecutionContext`/`AsyncLocal` flow problems. Trace ids depend on that flow (`Program.cs:101`,
+    `SpiceDbAuthorizer.cs:230`). Whether our own code gets runtime-async by default was not established.
+  - SQLitePCLRaw (transitive through EF Core Sqlite) goes from 2.1.13 to 3.0.5 according to the nuspecs. The EF Core 11
+    [breaking-changes page](https://learn.microsoft.com/ef/core/what-is-new/ef-core-11.0/breaking-changes) mentions
+    2.1.12. No direct use was found in `src/` or `tests/`.
+  - A failed `BackgroundService` now makes
+    [host run and stop throw](https://learn.microsoft.com/dotnet/core/compatibility/extensions/11/ihost-runasync-stopasync-throw-backgroundservice-failure).
+    All four services catch errors from their work. Shutdown during the retry delay in
+    `StartupHostedService.cs:27` lets a cancellation escape; that the host ignores it is from memory, so test it.
+- Checked, no effect found: the OpenAPI 3.2 default (`Program.cs:115` sets 3.0), the server URL trailing slash (no
+  `servers` in `web/openapi.json`), repeated response types per status (none seen in the `.Produces` lines), and empty
+  strings in chained configuration (no `AddConfiguration` calls).
+- From the 2026-11-20 assessment, not rechecked: VSTest dropping Newtonsoft.Json and the x86-64-v2 baseline (this CPU
+  has AVX2) don't affect us.
+- Advisories: on 2026-11-30 the NuGet vulnerability feed listed none against Microsoft.OpenApi 3.11.0, OpenTelemetry
+  1.21.0 or SQLitePCLRaw 3.0.5. Other transitive dependencies were not all checked.
