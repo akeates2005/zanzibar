@@ -28,7 +28,7 @@ cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null || exit 0
   if [[ -f .verify/last-pass ]] && [[ "$(cat .verify/last-pass)" == "$(scripts/worktree-fingerprint.sh 2>/dev/null)" ]]; then
     echo "verify.sh: last pass matches the current working tree."
   else
-    echo "verify.sh: no pass recorded for the current working tree."
+    echo "verify.sh: no pass recorded for the current working tree (normal right after a commit: the record includes HEAD)."
   fi
   leftovers="$(pgrep -af '^[^ ]*spicedb serve|^[^ ]*(Poc\.Api|Poc\.DevIssuer)( |$)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer)\.dll' 2>/dev/null | cut -c1-140)"
   ports="$(ss -ltnpH 2>/dev/null | grep -E ':(5080|5090|5173|50051|50061|9091|9092) ' | awk '{print "  " $4 "  " $6}')"

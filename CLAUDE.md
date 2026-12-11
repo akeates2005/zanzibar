@@ -1,8 +1,10 @@
 # Zanzibar authorisation PoC
 
-- If notes, plans or instructions disagree with the app, follow the app and point out the mismatch in your reply. The
-  exception is a plan marked "in progress": that's where the app is going, so follow the plan. When you finish a plan,
-  change its status to done.
+- If notes or plans misstate a fact about the app (a path, a version or a command), trust the app and point out the
+  mismatch in your reply. The exception is a plan marked "in progress": that's where the app is going, so follow the
+  plan. When you finish a plan, change its status to done.
+- Where the app breaks the PRD or a rule in this file, report the app as the defect, unless `DECISIONS.md` records the
+  deviation.
 - Leave notes, TODOs and plans you weren't asked about alone. If you notice one that looks relevant, list it at the end of
   your reply instead of acting on it.
 
@@ -91,17 +93,20 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 
 ## Closing a phase or a change (LESSONS.md section 11)
 
+A Markdown-only change needs only steps 4 and 5, without the `verify.sh` runs they mention.
+
 1. `./verify.sh` green, and any new gate shown able to fail.
 2. New behaviour mutation-checked; suite repeated 3 to 5 times, once under load.
-3. Clean clone, run in the background: `git clone . "${D:?}" && (cd "$D" && ./verify.sh)` with `D` set to a fresh
-   scratch directory.
-4. No leftover processes or ports (the SessionStart hook output shows the check).
-5. `DECISIONS.md` updated; the report says what was not verified. Write the docs before the final `verify.sh`: the
+3. No leftover processes or ports. The SessionStart output is from before your work, so check again with
+   `bash .claude/hooks/session-status.sh`.
+4. `DECISIONS.md` updated; the report says what was not verified. Write the docs before the final `verify.sh`: the
    recorded pass covers Markdown too, so a later doc edit means running it again. If the change alters a fact the docs
    state (a version, a port, a command, a count), grep every `*.md` and `.claude/` file for the old value first:
    `git grep -n "<old value>" -- '*.md' .claude`.
-6. Commit with the `verify.sh` summary in the message. The commit hook refuses any non-Markdown commit unless
-   `verify.sh` passed on exactly this working tree (it records `.verify/last-pass`). The clean-clone step is not enforced
-   by a hook; it is your responsibility.
+5. Commit with the `verify.sh` summary in the message. The commit hook refuses any non-Markdown commit unless
+   `verify.sh` passed on exactly this working tree (it records `.verify/last-pass`).
+6. Clean clone, after the commit because `git clone` copies only commits, and before any push. Run it in the background:
+   `git clone . "${D:?}" && (cd "$D" && ./verify.sh)` with `D` set to a fresh scratch directory. If it fails, fix the
+   cause and go through these steps again. No hook enforces this step; it is your responsibility.
 
 Push only when asked. `gh` is authenticated as the repository owner.

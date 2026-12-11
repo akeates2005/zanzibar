@@ -90,11 +90,12 @@ Useful paths:
 ## 4. Stop (by PID; never `pkill -f`)
 
 `dotnet run` and `npm run dev` each start a child process: `Poc.Api`, `Poc.DevIssuer`, `sh -c vite` and `node .../vite`.
-List them, kill every PID shown, then confirm the ports are free:
+List them, kill each PID that belongs to this run, then confirm the ports are free. The `vite` and `npm run dev`
+patterns also match other projects, so kill a PID only if `readlink /proc/<pid>/cwd` is inside this repository:
 
 ```bash
 ps -eo pid,ppid,comm,args | grep -E "Poc\.Api|Poc\.DevIssuer|dotnet run|npm run dev|vite" | grep -v grep
-kill <each pid listed>
+kill <each pid of this run>
 scripts/spicedb-local.sh stop
 ss -ltn | grep -E ':(5080|5090|5173|50051)\b' || echo "ports free"
 ```

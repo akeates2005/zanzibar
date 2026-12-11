@@ -6,8 +6,8 @@ the D8 section of `DECISIONS.md`. This file says *what* and *why*; `DECISIONS.md
 ## Where things stand
 
 - **The PoC is built and green.** `./verify.sh` passes 12 stages at commit `69cf107`. A clean clone passed on the same
-  code just before the last `DECISIONS.md` notes were added. Phases 1-4 are accepted, with the agreed deviations D1, D2
-  and D4; phases 5 and 6 are **complete except D3/D7**, because Docker has never run here.
+  code just before the last `DECISIONS.md` notes were added. Phases 1-4 are accepted, with the agreed deviations D2
+  and D4 (D1 was resolved on 2026-11-20); phases 5 and 6 are **complete except D3/D7**, because Docker has never run here.
 - **Direction (Andrew's working assumptions, 2026-11-15):** the PoC grows into a reusable authorisation layer for several
   .NET app teams that serve the same customers. One shared SpiceDB; a platform team owns `user`, `platform`, `customer`,
   `group`, every grant and a central Access Management service; app teams own their resource types and get NuGet
@@ -51,7 +51,7 @@ Each of these is its own increment, ending green:
 1. **Start-up stops wiping.** `StartupSequence` deletes every relationship and clears the database on each start
    (`src/Poc.Infrastructure/Startup/StartupSequence.cs:47-53`). Production start-up should flush the outbox and stop;
    seeding becomes a one-off command.
-2. **The app stops writing the schema.** It writes the whole schema at start-up (line 47). On a shared engine that would
+2. **The app stops writing the schema.** It writes the whole schema at start-up (line 44). On a shared engine that would
    delete other teams' definitions: a schema write replaces the whole schema and refuses only where data exists (proven
    2026-11-15 and 2026-11-17). Schema moves to a pipeline step: compile the per-team files, run `zed validate` on each
    team's `validation.yaml`, then one serialised write.
@@ -66,34 +66,11 @@ Each of these is its own increment, ending green:
 
 ### 3. Read types, roles and id rules from the deployed schema: Done (2026-11-18; see DECISIONS.md, "Steps 3 and 4 finished")
 
-Today three things are hard-coded for this one app:
-- the known object types: `ResourceLocator.NamedTypes` (`src/Poc.Api/Security/AccessRequirement.cs:21`);
-- the grantable roles per type: `GrantableRelations` (`src/Poc.Application/Access/GrantableRelations.cs`);
-- the id format: `EntityId.Validate`.
-
-A central service would need every team's release to change and redeploy it.
-1. **Spike `ReflectSchema` first.** It exists in the SpiceDB v1.57.1 binary and in Authzed.Net 1.6.0, but has never been
-   called. If it doesn't work, parse `schema read` text; `tests/Poc.UnitTests/Authorization/SchemaModel.cs` shows the shape.
-2. **Grantable roles use the subject-type rule:** a relation is a role when every allowed subject is a people type
-   (`user`, `group#member`). Change `GrantRulesTests.Grantable_relations_are_exactly_the_schemas_non_structural_relations`
-   to assert that the rule gives today's table. It does.
-3. **Known types** are `platform` plus every definition that has a `parent` and a `manage_access` permission; today
-   that gives exactly `NamedTypes`. Validate ids against SpiceDB's own id rules.
-- **Done when:** adding a type with grantable roles to `schema.zed` makes it appear in the API and the Access tab with no
-  C# change, and a test proves it.
+Nothing is left to build. `DECISIONS.md` has the result, from "Access model read from the engine" onwards.
 
 ### 4. Remove the group-scope duplication: Done (2026-11-18; engine walk, single scope rule, two-way test, single platform-admin rule)
 
-On 2026-11-15 Andrew paused this with "let's wait". The duplication:
-- the object's root customer is computed twice: `DescribeAsync` (`EfPorts.cs:61`) and `AncestorsAsync` (`EfQueries.cs:84`);
-- the scope rule is stated twice: `GrantRules.RequireGroupInScope` and `AccessQueryService.GrantableGroupsAsync`;
-- the platform-admin condition is written twice (`AccessService.cs:63`, and again in `AccessQueryService`).
-
-**Revise before building.** The paused plan had the picker reuse `DescribeAsync`, which reads this app's database. The
-production design says a central service cannot read team databases and must walk `parent` tuples in SpiceDB. So:
-- find the root customer by walking `parent` in the engine, once, used by both the command and the picker;
-- state the scope rule once in `GrantRules`;
-- add a two-way test across every seed object and group: a group is offered if and only if granting it succeeds.
+Nothing is left to build. See `DECISIONS.md`, "Steps 3 and 4 finished".
 
 ### 5. Cross-team references across customers: Open
 
@@ -109,7 +86,7 @@ Commit a reproduction under `spikes/` as part of this item.
 - **Extract packages inside this repo**, with this app as the first consumer: ports and reference types, the SpiceDB
   adapter, the endpoint filter and error mapping, the outbox projector, flush worker and reconciliation, and the test
   fixtures and `validation.yaml` runner. The projector names `SubscriptionCreated` and `DefaultGrantPolicy` directly
-  (`OutboxProjector.cs:109`); that becomes a mapper interface and a post-apply hook.
+  (`OutboxProjector.cs:110`); that becomes a mapper interface and a post-apply hook.
 - **Split out the Access Management service:** `AccessService`, `AccessQueryService`, `GrantRules`, the group endpoints
   and `GrantAudit`. Default grants become a call to it.
 - **Engine access on open-source SpiceDB:** every preshared key has full read and write (confirmed in the docs on
@@ -146,5 +123,5 @@ Andrew chose `CLAUDE.md` and the hooks; these remain options:
 - Ask Andrew about anything marked Proposed or Open, PRD conflicts, matrix changes, and anything outward-facing.
   Decide and record everything else (`CLAUDE.md`, "Decision rights").
 - Look up versions and API behaviour; never recall them. Assert what the engine was observed to do.
-- Close every change with the `CLAUDE.md` checklist: `verify.sh` green, mutation-checked, clean clone, `DECISIONS.md`
-  updated, then commit with the summary. The commit hook enforces the `verify.sh` part.
+- Close every change with the `CLAUDE.md` checklist: `verify.sh` green, mutation-checked, `DECISIONS.md` updated, commit
+  with the summary, then a clean clone of that commit. The commit hook enforces the `verify.sh` part.
