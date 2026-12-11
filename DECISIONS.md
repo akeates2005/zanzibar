@@ -630,3 +630,21 @@ Authzed.Net 1.6.0, IdentityModel 8.23, xunit) are unchanged and build and pass o
   `http/protobuf` to a local listener containing the service name, the route and a `spicedb.` span name.
 - **Not verified:** a real collector, the OTLP gRPC protocol, and spans for authenticated or failed requests beyond
   what `ObservabilityTests` asserts. No automated test covers the OTLP or console exporter.
+
+## Patched Microsoft.Bcl.Cryptography, and a forced audit in verify.sh (2026-12-11)
+
+- **Why:** [GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg) (high; denial of service; published
+  2026-12-10) covers `Microsoft.Bcl.Cryptography` 10.0.0 to 10.0.15. `Microsoft.IdentityModel.Tokens` 8.23.0 asks for
+  10.0.2, so the build's vulnerability audit (NU1903) failed every fresh restore, including the clean clone of `63cae69`.
+- **The fix:** `Poc.Api` and `Poc.DevIssuer` reference `Microsoft.Bcl.Cryptography` 10.0.16, the first fixed release,
+  directly. Upgrading IdentityModel would not help: 8.25.0, the newest, still asks for 10.0.2. Remove the two references
+  once IdentityModel asks for 10.0.16 or later.
+- **The gate missed it.** `verify.sh` passed in the working tree because an up-to-date restore is skipped, and the audit
+  with it. `verify.sh` now starts its .NET stages with `dotnet restore --force`. Shown able to fail: before the reference
+  was added, the new stage failed with NU1903 in the working tree where a plain restore had passed.
+- **The gate now needs network access.** Without it the audit fails (NU1900) instead of being skipped, unless NuGet's
+  cached advisory list is fresh: a new one was accepted and a 40-minute-old one was not. So an advisory can go unseen
+  for up to about that long.
+- **The runtime too:** the advisory also covers the .NET 10.0.15 runtime, which the package reference does not change.
+  The installed runtime is now 10.0.16.
+- **Not verified:** whether the app reaches the vulnerable code.

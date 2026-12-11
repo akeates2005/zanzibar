@@ -68,6 +68,12 @@ fi
 need dotnet
 export PATH="$HOME/.local/bin:$PATH"   # native spicedb/zed install location (DECISIONS.md D2)
 
+stage ".NET: restore and vulnerability audit"
+# A plain restore is skipped when nothing changed, and NuGet's audit is skipped with it, so an advisory published since the
+# last real restore would only show up in a clean clone. --force always audits. Without access to nuget.org this fails (NU1900).
+dotnet restore Poc.sln --force || fail "dotnet restore (an NU190x error is the vulnerability audit: update the package it names)"
+pass "dotnet restore --force (NuGet vulnerability audit, warnings as errors)"
+
 stage ".NET: formatting"
 dotnet format Poc.sln --verify-no-changes || fail "dotnet format (run 'dotnet format Poc.sln' to fix)"
 pass "dotnet format --verify-no-changes"
