@@ -72,14 +72,25 @@ Nothing is left to build. `DECISIONS.md` has the result, from "Access model read
 
 Nothing is left to build. See `DECISIONS.md`, "Steps 3 and 4 finished".
 
-### 5. Cross-team references across customers: Open
+### 5. Cross-team references across customers: Decided (2026-11-29), not built
 
 Proven on 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, is viewable by C1's
-administrator through `payer->spend`. SpiceDB does not prevent this; each team's schema decides it. Bring Andrew options
-(a schema-pipeline lint, a rule that cross-team arrows may only carry view-type permissions, or an explicit allow-list)
-before any team references another's types. Reproduction: the test is not in the repository. Its 2026-11-17 rebuild is a
-temporary scratchpad script that will be cleared, and the original commands are in the 2026-11-15 session transcript.
-Commit a reproduction under `spikes/` as part of this item.
+administrator through `payer->spend`. SpiceDB does not prevent this; each team's schema decides it.
+
+**Andrew's decision: same customer at write.**
+- The write gateway (step 7) refuses a reference tuple from one team's object to another team's object unless both
+  have the same root customer.
+- It finds each root by walking `parent` in the engine (`ObjectHierarchy.PlaceAsync`).
+- Exceptions are added only when a real case needs one. See `DECISIONS.md`, "Multi-team service design".
+
+**Not yet designed:**
+- A move that changes an object's root customer (a parent change) would break the rule for references already
+  written in its subtree. Either refuse such moves or re-check the subtree.
+- References to objects with no root customer (platform-level) need a rule of their own.
+
+**Reproduction:** the test is not in the repository. Its 2026-11-17 rebuild is a temporary scratchpad script that will
+be cleared, and the original commands are in the 2026-11-15 session transcript. Commit a reproduction under `spikes/`
+as part of this item.
 
 ### 6. Later phases (production design, steps 2-4): Proposed outline
 
@@ -89,13 +100,79 @@ Commit a reproduction under `spikes/` as part of this item.
   (`OutboxProjector.cs:110`); that becomes a mapper interface and a post-apply hook.
 - **Split out the Access Management service:** `AccessService`, `AccessQueryService`, `GrantRules`, the group endpoints
   and `GrantAudit`. Default grants become a call to it.
-- **Engine access on open-source SpiceDB:** every preshared key has full read and write (confirmed in the docs on
-  2026-11-15). App teams get the key to a second cluster started with `--datastore-readonly` on the same primary
-  database. Only the platform holds the writable key, so app projectors write structural tuples through a central
-  endpoint that checks the team owns the type.
-  - Not tested: whether ZedTokens work across the two clusters.
-  - The read-only cluster must use the primary, not a replica, while full consistency is used.
+- **Engine access on open-source SpiceDB: Decided 2026-11-29, a central check API.** Every preshared key has full read
+  and write access (confirmed in the docs on 2026-11-15).
+  - Teams' services hold no SpiceDB key. They call one platform service for checks and lookups, and for structural
+    writes (step 7).
+  - The read-only cluster proposed earlier is dropped, and with it the ZedTokens-across-clusters question.
 - **Onboard one second team** and write the contract and onboarding guide from what they hit. Not reusable until then.
+
+### 7. Multi-team schema, ownership registry and the platform authz service: Proposed (2026-11-29)
+
+This refines steps 2.2 and 6. The evidence and Andrew's three decisions are in `DECISIONS.md`, "Multi-team service
+design".
+
+**Schema repository layout.** Each team owns its own directory:
+
+```
+authz/root.zed                                   # platform-owned, imports only
+authz/core/{core.zed, contract.yaml, validation.yaml}
+authz/teams/<team>/{<team>.zed, team.yaml, validation.yaml}
+CODEOWNERS                                       # core → platform, teams/<t> → team t
+```
+
+- `contract.yaml` lists the core permissions any team may arrow into.
+- `team.yaml` holds the team's prefix, owners, clients, deployers, `exports` and `uses`.
+
+**Schema gate in CI and the pipeline,** in this order:
+1. `zed schema compile`.
+2. `zed validate --fail-on-warn` on each `validation.yaml`.
+3. Each definition sits under its team's prefix.
+4. Each resource type meets the type contract (the `AccessModel.cs:78-89` rules).
+5. Arrows into other teams' types stay within the contract and the declared exports, checked with
+   `DependentRelations` on a scratch engine.
+6. No breaking change against production, found with `DiffSchema`.
+7. No change breaks another team's permissions, found with `ComputablePermissions`.
+8. One serialised write of the full composed schema.
+
+Checks 3 to 8 must be built. Zed provides only checks 1 and 2.
+
+**Ownership registry.** The pipeline syncs each `team.yaml` into `authz/*` tuples (variant A), and the service checks
+them at run time.
+- An emergency revocation goes in by hand and must be followed by a pull request, or the next sync restores the
+  access.
+- Team ids are never reused.
+- Decommissioning a team deletes its `owner` tuples.
+
+**Platform authz service.** It is the only holder of a SpiceDB key, and it serves the following:
+- **Checks and lookups,** limited to the caller's namespace, the shared types and the types it declares under `uses`.
+  ZedTokens pass through.
+- **Structural writes.** The service refuses these before any ownership check:
+  - any `authz/*` type;
+  - any grantable role (grants go through Access Management);
+  - any type not in the schema.
+
+  It then runs an ownership check at full consistency with `MustMatch` preconditions, and applies the same-customer
+  rule (step 5).
+- **Access Management**, split out as in step 6. The access model must reload when a schema is deployed: today it
+  loads once, at `StartupSequence.cs:46`.
+
+**SDK.** It keeps today's `IAuthorizer` and `IRelationshipStore` ports (`src/Poc.Application/Authorization/`), but
+implements them as clients of the service. It also generates typed permission constants from each team's own `.zed`
+file.
+
+**Prerequisites:**
+- Steps 2.1 and 2.2. The start-up wipe deletes the registry (observed), and the start-up schema write would delete
+  other teams' types.
+- `PermissionConstantsTests.cs:36-40` requires a C# class for every type in the schema, so it must be limited to this
+  app's prefix plus the core types.
+- Moving `validation.yaml` into `authz/core/` changes the path of the PRD matrix file. Its content is unchanged.
+  `verify.sh:25` and `:34` must follow it, and Andrew must sign off (PRD rule 4).
+
+**Open:**
+- How the token issuer maps workload identity to `authz/client`.
+- The service's SLO and its deployment as a dependency on every team's hot path.
+- The cache lifetime for read-scope lookups.
 
 ## Smaller items
 

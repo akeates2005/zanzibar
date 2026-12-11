@@ -369,36 +369,36 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 |---|---|---|
 | **The app writes the whole schema at start-up** (`StartupSequence.cs:44`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | Proposed (step 2.2) |
 | **Start-up deletes every tuple of every type** (`StartupSequence.cs:51-52`) | This would wipe every team's data | Proposed (step 2.1) |
-| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Open**: needs a design decision (step 5) |
-| **Every preshared key can write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). The proposal is a second cluster with `--datastore-readonly` for app teams, while app projectors write structural tuples through a central endpoint that checks the team owns the type. **Not tested:** whether ZedTokens work across the two clusters | Proposed (step 6) |
+| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Decided 2026-11-29, not built:** the write gateway refuses a reference across teams unless both objects have the same root customer (step 5) |
+| **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
 | **In-memory stores** | The app database is SQLite in memory (`src/Poc.Infrastructure/InfrastructureServiceCollectionExtensions.cs:35`), and SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
 | **The resource tree lists only this app's types** | Another team's objects can be reached by link or by the `/access?type=&id=` page, but not by browsing (PRD rule 5 intersects with this app's tables) | By design for now |
 | **No packages yet** | Teams cannot consume the layer yet | Proposed (step 6) |
 
-### 3.6 Target shape (Proposed)
+### 3.6 Target shape (Proposed; the check path and the registry source were decided 2026-11-29, see `NEXT-STEPS.md` step 7)
 
 ```mermaid
 flowchart TB
     subgraph Platform team
-        AM["Access Management service<br/>grants, groups, audit"]
-        Pipe["Schema pipeline<br/>per-team files → zed validate → one write"]
-        SW[("SpiceDB<br/>writable key")]
+        Repo["Schema repo<br/>core/ + teams/&lt;t&gt;/ (.zed, team.yaml)"]
+        Pipe["Schema pipeline<br/>compile → validate → lints → DiffSchema → one write<br/>+ sync team.yaml → authz/* tuples"]
+        Svc["Platform authz service<br/>scoped checks + lookups<br/>structural-write gateway<br/>Access Management"]
+        SW[("SpiceDB<br/>only key held here")]
     end
-    SR[("SpiceDB read-only cluster<br/>same primary datastore")]
     subgraph "Team: commerce"
-        CA["Commerce app<br/>+ authz packages"]
+        CA["Commerce app<br/>+ authz SDK"]
     end
     subgraph "Team: shipping"
-        SA["Shipping app<br/>+ authz packages"]
+        SA["Shipping app<br/>+ authz SDK"]
     end
+    Repo --> Pipe
     Pipe --> SW
-    AM --> SW
-    CA -- "checks, lookups" --> SR
-    SA -- "checks, lookups" --> SR
-    CA -- "structural tuples<br/>(own prefix only)" --> AM
-    SA -- "structural tuples<br/>(own prefix only)" --> AM
-    SW --- SR
+    Svc --> SW
+    CA -- "checks, lookups<br/>(own types, shared, declared uses)" --> Svc
+    SA -- "checks, lookups" --> Svc
+    CA -- "structural tuples<br/>(own prefix, same customer)" --> Svc
+    SA -- "structural tuples" --> Svc
 ```
 
 ---
@@ -421,7 +421,8 @@ flowchart TB
 - No browser test opens the Access page for another team's type, or for an id that contains `/`, `|`, `+` or `=`.
 - Behaviour on Postgres or CockroachDB. Note that CockroachDB's docs say `fully_consistent` does not guarantee
   read-after-write there (as recorded in `NEXT-STEPS.md`).
-- ZedTokens across a read-only cluster.
+- The central check API and the write gateway (`NEXT-STEPS.md` step 7). No code exists yet; the read-only cluster
+  they replace was dropped on 2026-11-29.
 - The inheritance convention in section 3.4, item 4, is not checked by any tool.
 - `verify.sh` has no recorded pass on the current tree (`34c33f3`). That commit changed Markdown only. The code is
   unchanged since `13a4e5d`, which the commit hook allowed only after `verify.sh` passed.

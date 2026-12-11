@@ -609,6 +609,86 @@ Authzed.Net 1.6.0, IdentityModel 8.23, xunit) are unchanged and build and pass o
 - **Not verified:** the 10.0 images, which are Ubuntu-based ([source](https://learn.microsoft.com/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)),
   still provide the non-root `app` user that both Dockerfiles switch to. Docker has never run here (D2, D3, D7).
 
+## Multi-team service design: schema ownership, registry, check path (2026-11-29)
+
+Two read-only spikes, run on SpiceDB v1.57.1 and zed v1.2.1 with the memory datastore and scratch ports. Their files
+are in the session scratchpad and will be cleared; nothing was committed. The plan is `NEXT-STEPS.md` step 7.
+
+**Engine facts observed:**
+- **The schema is one document, and a write replaces it.** WriteSchema "overwrites the current Object Definitions"
+  ([schema_service.proto](https://github.com/authzed/api/blob/main/authzed/api/v1/schema_service.proto)). It takes no
+  revision or precondition.
+  - A type left out that holds no data is deleted silently.
+  - A removed type or relation that holds data is refused with `InvalidArgument`.
+- **A renamed permission that another team arrows into is accepted.** `commerce/wallet#spend` was renamed while
+  `shipping/parcel` used `payer->spend`. The parcel's `view` went from true to false under full consistency.
+  `zed validate --fail-on-warn` catches this; `zed schema compile` does not, and `zed schema diff` exits 0.
+- **`--schema-prefixes-required` did not refuse unprefixed types.** Observed in one run, and the flag was checked in
+  one source file only.
+- **Composable schemas work.** `zed schema compile` accepts `use import` and `use partial`
+  ([docs](https://authzed.com/docs/spicedb/modeling/composable-schemas)).
+  - Today's schema, split into core and commerce files, compiles to an identical schema.
+  - Import paths may not contain `..`.
+- **The schema APIs work and are in Authzed.Net 1.6.0.**
+  - `DiffSchema` returns structured changes.
+  - `ComputablePermissions` lists the permissions in other teams' types that depend on a relation.
+  - `DependentRelations` returns the transitive dependency set.
+- **Open-source keys cannot be scoped.** Scoped API access is an AuthZed Cloud, Dedicated or Enterprise feature
+  ([fgam](https://authzed.com/docs/spicedb-dedicated/fgam)).
+
+**Ownership registry stored as `authz/*` tuples (spike):**
+- **The model.** The types are `authz/client`, `authz/team`, `authz/namespace` and `authz/type`. The shared types map
+  to the namespace object `_shared`.
+- **Tests.** 35 `zed validate` assertions pass. Three mutants each failed, and the original was restored.
+- **Cost.** One ownership check took about 0.8 ms (p50), the same as a business check. Laptop and memory datastore,
+  so the figure is indicative only.
+- **Revocation.**
+  - A revoked client was still allowed for up to about 2.5 s under `minimize_latency`.
+  - It was never allowed under full consistency or `at_least_as_fresh` with the delete's token.
+  - A `MustMatch` precondition on the client and owner tuples made a revoked client's write fail with
+    `FailedPrecondition`.
+- **Hazards observed.**
+  - The start-up wipe (`StartupSequence.cs:51-52`) deleted the registry.
+  - A Check alone does not protect `authz/` from the platform's own client.
+  - A team id that was reused inherited the old team's surviving `owner` tuple.
+
+**Decisions (Andrew, 2026-11-29):**
+1. **Same customer at write.** A team may write a reference tuple from its object to another team's object only if
+   both objects have the same root customer.
+   - The write gateway refuses any other, finding each root by walking `parent` tuples in the engine
+     (`ObjectHierarchy.PlaceAsync`).
+   - Exceptions are added only when a real case needs one.
+   - This settles step 5.
+2. **Ownership is YAML in Git, synced to `authz/*` tuples.**
+   - Each team's `team.yaml`, reviewed in pull requests, is the source of truth.
+   - The pipeline writes it into `authz/*` tuples, using variant A: no `authz/*` type is a resource type, so
+     membership is not managed in the Access tab.
+   - The gateway checks those tuples at run time.
+3. **Teams check through a central check API.** The read-only cluster is dropped.
+   - Teams' services never hold a SpiceDB key. One platform service holds the key and serves both checks and lookups
+     and the structural write gateway.
+   - This answers the cross-team read question: reads are scoped per team.
+   - It also removes the untested question of ZedTokens across two clusters.
+   - The price is a network hop on every check, and the platform service's availability becomes every team's.
+   - I had recommended the read-only cluster for latency.
+
+**Design choices made under delegated authority (Proposed until built):**
+- **Read scope.** A client may check or look up its own namespace's types, the shared types, and the types its
+  `team.yaml` lists under `uses`. It may read raw tuples of its own namespace only.
+- **Hard refusals.** The gateway refuses these before any ownership check:
+  - any `authz/*` type;
+  - any grantable role;
+  - any type not in the reflected schema.
+- **Write consistency.** Ownership checks for writes are fully consistent and are backed by `MustMatch` preconditions.
+- **Team ids.** Team ids are opaque and never reused. Decommissioning a team deletes its `owner` tuples.
+
+**Not verified:**
+- Postgres.
+- Latency under concurrent load.
+- Any gateway or check-API code: none exists.
+- Mapping workload identity from the token issuer.
+- Whether the live engine refuses a `_shared/` type: only zed's offline validator was run.
+
 ## OpenTelemetry 1.20 (2026-11-30)
 
 - **Why:** the pinned `OpenTelemetry.Instrumentation.AspNetCore` 1.15.2 is in the affected range of
