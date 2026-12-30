@@ -24,7 +24,7 @@ be expressed in one small schema and kept correct by tests that run against the 
 | **Instant revocation**: the next request already reflects a change | moving a wallet, removing a group member |
 | **404, not 403**, for what you may not see (existence is never leaked) | any user, any URL |
 | **Fail closed**: if the engine cannot answer, nothing is allowed | stop SpiceDB mid-demo |
-| **Self-healing**: an engine restart (which wipes a memory datastore) is noticed and both stores are rebuilt | restart SpiceDB mid-demo |
+| **Self-healing** (demo mode): an engine restart (which wipes a memory datastore) is noticed and both stores are rebuilt | restart SpiceDB mid-demo |
 
 ## Run it
 
@@ -160,17 +160,56 @@ reference in the database with SpiceDB; it never repairs on its own.
   cannot state (no cycles, nesting only within one owner, no granting another customer's group) are enforced there.
 - **One enforcement filter** guards every `/api` route from per-endpoint metadata. A test fails if any route lacks a
   declaration, and the filter refuses an undeclared route rather than allowing it.
-- **Two stores, always rebuilt together.** Both are in memory, so start-up wipes and reseeds both, a reconciliation job
-  compares them, and an engine restart is detected and healed.
+- **Two stores, rebuilt together in demo mode (the default).** Both are in memory, so start-up wipes and reseeds both, a
+  reconciliation job compares them, and an engine restart is detected and healed. In preserve mode nothing is ever wiped
+  or reseeded: see [Keeping data](#keeping-data-preserve-mode).
 
 ## Operating it
 
 | | |
 | --- | --- |
-| **Health** | `GET /health` (anonymous, no data): `status`, `ready`, `engine` (`ok`, `schema-missing`, `unreachable`), outbox pending/failed/lag. 503 until the system is genuinely ready. |
+| **Health** | `GET /health` (anonymous, no data): `status`, `ready`, `engine` (`ok`, `schema-missing`, `unreachable`), outbox pending/failed/lag, and the `reason` while it is not ready. 503 until the system is genuinely ready. |
 | **Logs** | Every permission check at *debug* (subject, permission, resource, result, duration, trace id); grants and revokes at *information*; recovery at *warning*. No token and no email address is ever logged (a test checks it across a busy session). |
 | **Traces** | OpenTelemetry: an ASP.NET span per request and a `spicedb.*` span per engine call in the same trace. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to export, or `Telemetry__Console=true` to print them. |
-| **Reset** | System screen → *Reset data*, or `POST /api/system/reset` as a platform admin. |
+| **Reset** | System screen → *Reset data*, or `POST /api/system/reset` as a platform admin. Demo mode only. |
+
+### Keeping data (preserve mode)
+
+By default the API runs in demo mode and rebuilds the seed scenario on every start. In preserve mode it never wipes, seeds or
+writes the schema. It serves only when the schema is deployed and both the database file and SpiceDB hold data; otherwise it
+answers 503, `/health` gives the reason, and it checks again every few seconds.
+
+**First-time setup.** With SpiceDB and the issuer running as above:
+
+```bash
+export Poc__SpiceDb__PresharedKey=zanzibar-dev-only-key
+export Poc__StartupMode=Preserve
+export Poc__DatabasePath="$HOME/zanzibar-data/poc.db"   # an absolute path
+mkdir -p "$HOME/zanzibar-data"
+
+# 1. deploy the schema (the API never does in this mode)
+zed schema write authz/schema.zed --endpoint localhost:50051 --token "$Poc__SpiceDb__PresharedKey" --insecure
+
+# 2. create the first platform administrator, once
+dotnet run --project src/Poc.Api -- bootstrap-admin --id priya --name "Priya Patel" --email priya@zanzibar.example
+
+# 3. start the API
+dotnet run --project src/Poc.Api
+```
+
+If step 2 is interrupted, run the same command again. It refuses a system that already holds data.
+
+- **Use a SpiceDB with a durable datastore for real data.** `scripts/spicedb-local.sh` keeps everything in memory, so
+  restarting it loses the grants, and the API then stops serving until SpiceDB is restored.
+- **Back up both stores together.** Grants and group memberships exist only in SpiceDB, and the database cannot rebuild them.
+  If the two backups are of different ages the API still serves: reconciliation reports missing or extra parents and
+  owners, but not differences in grants.
+- **Losing part of the grants is not detected.** Only a store that has lost everything stops the API.
+- **A database file cannot follow a change to the tables.** There are no migrations yet, so a release that changes a table
+  needs a new file.
+- **Never point an API in demo mode at a SpiceDB that holds real data.** It wipes it. The API refuses to start in demo mode
+  when `Poc__DatabasePath` is set, which catches a lost mode setting, but not the loss of both settings.
+- **Only the first administrator can be created this way.** There is no way yet to add more users.
 
 ### Configuration
 
@@ -181,6 +220,8 @@ Everything environment-specific comes from configuration (environment variables 
 | `Poc__SpiceDb__PresharedKey` | **Required.** SpiceDB key. No default in the API; Compose and the dev helper supply a development one. |
 | `Poc__SpiceDb__Endpoint` | SpiceDB gRPC address (default `http://localhost:50051`). |
 | `Poc__SpiceDb__AllowInsecureTransport` | Permit plain HTTP to SpiceDB (local and private networks only). |
+| `Poc__StartupMode` | `Demo` (default) wipes and reseeds on every start; `Preserve` keeps the data it finds. |
+| `Poc__DatabasePath` | Absolute path of the database file. **Required** in preserve mode, refused in demo mode. |
 | `Authentication__Authority` | **Required.** The issuer tokens name. |
 | `Authentication__MetadataAddress` | Where to fetch discovery and keys, if different from the authority (containers). |
 | `Authentication__Audience` | Expected audience (default `poc-api`). |
@@ -218,8 +259,9 @@ scripts/          the dev SpiceDB helper, the published-build runner, the Compos
 
 ## Known limits
 
-- **Memory datastores.** A restart of SpiceDB or the API loses all data by design; the system rebuilds the seed scenario.
-- **No real directory.** Users come from the stub issuer; there is no sign-up, invitation, time-bound grant or billing.
+- **Memory datastores in demo mode.** A restart of SpiceDB or the API loses all data by design; the system rebuilds the seed
+  scenario. Preserve mode keeps it, with the limits listed under [Keeping data](#keeping-data-preserve-mode).
+- **No real directory.** Users come from the seed scenario, or from the bootstrap command; there is no sign-up, invitation, time-bound grant or billing.
 - **Docker images are unverified** (see above).
 - **The client bundle is not code-split** and there is no response compression or caching: this is a demonstration, not a
   tuned service.

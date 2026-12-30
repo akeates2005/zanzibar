@@ -125,6 +125,22 @@ public sealed class LayeringTests
         }
     }
 
+    /// <summary>
+    /// Preserve mode exists so that real data is never wiped. Start-up and the assessment there may not hold anything that
+    /// can write or delete a tuple, seed, or run the wiping sequence.
+    /// </summary>
+    [Fact]
+    public void Preserve_startup_cannot_wipe_or_seed()
+    {
+        var preserving = Types.InAssembly(Infrastructure).That().HaveName("PreserveStartup").Or().HaveName("StoreAssessment");
+        Assert.Equal(["PreserveStartup", "StoreAssessment"], preserving.GetTypes().Select(t => t.Name).Order());
+
+        var result = Types.InAssembly(Infrastructure).That().HaveName("PreserveStartup").Or().HaveName("StoreAssessment")
+            .ShouldNot().HaveDependencyOnAny(
+                typeof(IRelationshipStore).FullName!, "Poc.Infrastructure.Seeding.Seeder", "Poc.Infrastructure.Startup.StartupSequence").GetResult();
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
     [Fact]
     public void The_read_side_of_access_management_can_only_read_tuples()
     {

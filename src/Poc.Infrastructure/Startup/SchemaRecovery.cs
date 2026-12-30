@@ -21,10 +21,16 @@ public enum EngineStatus
 /// the schema; if it is gone while the API is serving, the API marks itself unready, runs the full start-up sequence again
 /// (which rebuilds both stores) and logs the reset. Probing is done by the health check and by <see cref="EngineWatchdog"/>,
 /// so recovery does not depend on anyone asking for health. A recovery that fails is retried until it succeeds.
+/// <para>
+/// In preserve mode a loss also makes the API unready, but nothing is rebuilt: <see cref="PreserveStartup"/> is retried until
+/// an operator has put right whatever was lost. There the probe runs the whole <see cref="StoreAssessment"/>, because an
+/// engine that lost its tuples and had its schema put back would otherwise look healthy.
+/// </para>
 /// </summary>
 public sealed partial class SchemaRecovery(
     ISchemaStore schema,
-    StartupSequence startup,
+    StoreAssessment assessment,
+    IStoreStartup startup,
     RuntimeState state,
     PocOptions options,
     ILogger<SchemaRecovery> logger) : IDisposable
@@ -37,6 +43,8 @@ public sealed partial class SchemaRecovery(
 
     public async Task<EngineStatus> ProbeAsync(CancellationToken ct)
     {
+        if (options.StartupMode == StartupMode.Preserve) return await ProbePreservedAsync(ct).ConfigureAwait(false);
+
         string? text;
         try
         {
@@ -51,16 +59,35 @@ public sealed partial class SchemaRecovery(
 
         // Schema missing. During start-up or a reset that is expected (the schema is written early in the sequence), so only
         // a system that believes it is ready has anything to recover from.
-        if (state.IsReady) BeginRecovery();
+        if (state.IsReady && TryBeginRecovery(RuntimeState.Rebuilding)) LogSchemaLost();
         return EngineStatus.SchemaMissing;
     }
 
-    private void BeginRecovery()
+    private async Task<EngineStatus> ProbePreservedAsync(CancellationToken ct)
     {
-        if (Interlocked.CompareExchange(ref _recovering, 1, 0) != 0) return;
-        state.MarkNotReady(); // /api answers 503 from this moment, instead of reading an engine that has no schema
-        LogSchemaLost();
+        try
+        {
+            // While the system is not ready, start-up is already assessing the stores and recording the reason. Before its
+            // first run the database may not even have its tables.
+            if (!state.IsReady) return await schema.ReadAsync(ct).ConfigureAwait(false) is null ? EngineStatus.SchemaMissing : EngineStatus.Ok;
+
+            var finding = await assessment.RunAsync(ct).ConfigureAwait(false);
+            if (finding.Reason is { } reason && TryBeginRecovery(reason)) LogStoreLost(reason);
+            // For the other findings the engine itself is fine; the reason says what is wrong.
+            return finding.State == StoreState.SchemaMissing ? EngineStatus.SchemaMissing : EngineStatus.Ok;
+        }
+        catch (AuthorizationUnavailableException)
+        {
+            return EngineStatus.Unreachable;
+        }
+    }
+
+    private bool TryBeginRecovery(string reason)
+    {
+        if (Interlocked.CompareExchange(ref _recovering, 1, 0) != 0) return false;
+        state.MarkNotReady(reason); // /api answers 503 from this moment, instead of reading an engine that has lost its data
         _ = Task.Run(RecoverAsync);
+        return true;
     }
 
     private async Task RecoverAsync()
@@ -72,9 +99,14 @@ public sealed partial class SchemaRecovery(
             {
                 try
                 {
-                    await startup.RunAsync(token).ConfigureAwait(false);
-                    LogRecovered();
-                    return;
+                    if (await startup.RunAsync(token).ConfigureAwait(false))
+                    {
+                        if (options.StartupMode == StartupMode.Preserve) LogServingAgain();
+                        else LogRecovered();
+                        return;
+                    }
+
+                    await Task.Delay(options.RecoveryRetryInterval, token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -112,6 +144,12 @@ public sealed partial class SchemaRecovery(
 
     [LoggerMessage(EventId = 82, Level = LogLevel.Error, Message = "Recovery from schema loss failed; will retry")]
     private partial void LogRecoveryFailed(Exception exception);
+
+    [LoggerMessage(EventId = 84, Level = LogLevel.Error, Message = "Stopped serving, and changed nothing: {Reason}")]
+    private partial void LogStoreLost(string reason);
+
+    [LoggerMessage(EventId = 85, Level = LogLevel.Information, Message = "Both stores may be served again")]
+    private partial void LogServingAgain();
 }
 
 /// <summary>Every <see cref="PocOptions.SchemaCheckInterval"/>, checks that the engine still holds its schema.</summary>

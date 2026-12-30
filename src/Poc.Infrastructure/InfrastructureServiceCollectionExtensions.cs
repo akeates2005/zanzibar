@@ -20,12 +20,13 @@ public static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>
     /// Registers persistence, the outbox projector, access management, reconciliation, seeding, start-up and the two
-    /// background workers. Call <see cref="StartupSequence.RunAsync"/> once the host is up to build both stores.
+    /// background workers. Call <see cref="IStoreStartup.RunAsync"/> once the host is up, until it returns <c>true</c>.
     /// </summary>
     public static IServiceCollection AddPocInfrastructure(this IServiceCollection services, PocOptions options)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(options);
@@ -59,9 +60,20 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ReconciliationService>();
         services.AddSingleton<ReconciliationRunner>();
         services.AddSingleton<RuntimeState>();
-        services.AddScoped<Seeder>();
-        services.AddSingleton<StartupSequence>();
+        services.AddSingleton<StoreAssessment>();
         services.AddSingleton<SchemaRecovery>();
+        if (options.StartupMode == StartupMode.Preserve)
+        {
+            // Nothing that wipes or seeds is registered, so nothing can reach it.
+            services.AddSingleton<IStoreStartup, PreserveStartup>();
+            services.AddScoped<AdminBootstrap>();
+        }
+        else
+        {
+            services.AddScoped<Seeder>();
+            services.AddSingleton<StartupSequence>();
+            services.AddSingleton<IStoreStartup>(sp => sp.GetRequiredService<StartupSequence>());
+        }
 
         services.AddHostedService<OutboxFlushWorker>();
         services.AddHostedService<ReconciliationWorker>();

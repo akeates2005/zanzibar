@@ -175,17 +175,30 @@ One built-in policy adds a default grant: a creator who lacks `admin` on a new s
 `operator`, through the normal audited grant command
 (`src/Poc.Application/Projection/DefaultGrantPolicy.cs:17`).
 
-### 1.8 Start-up (PoC behaviour, not production)
+### 1.8 Start-up
 
-At start-up the app (`src/Poc.Infrastructure/Startup/StartupSequence.cs`) does the following:
+`Poc:StartupMode` chooses one of two behaviours.
+
+**Demo mode (the default, not for production).** At start-up the app (`src/Poc.Infrastructure/Startup/StartupSequence.cs`) does the following:
 
 1. Waits for the engine.
-2. **Writes the whole schema** (`:44`).
-3. Loads the access model from the engine (`:46`).
-4. **Deletes every relationship of every type** (`:51-52`).
+2. **Writes the whole schema** (`:45`).
+3. Loads the access model from the engine (`:47`).
+4. **Deletes every relationship of every type** (`:52-53`).
 5. Reseeds the database, flushes the outbox and issues the seed grants.
 
-This suits a PoC where both stores are in memory. It is **unsafe on a shared engine** (see section 4.5).
+This suits a PoC where both stores are in memory. It is **unsafe on a shared engine** (see section 3.5).
+
+**Preserve mode.** `PreserveStartup` (`src/Poc.Infrastructure/Startup/PreserveStartup.cs`) never wipes, seeds or writes the
+schema, and the classes that wipe and seed are not registered:
+
+1. Opens the database file and creates its tables if it has none.
+2. Asks `StoreAssessment` whether the deployed schema is usable and both stores hold data. If not, the API stays unready,
+   gives the reason, changes nothing and tries again every few seconds.
+3. Loads the access model and flushes the outbox.
+
+The watchdog and the health probe run the same assessment, so losing the schema or all of SpiceDB's data stops the API
+instead of rebuilding. `bootstrap-admin` gives an empty system its first administrator. See `README.md`, "Keeping data".
 
 ### 1.9 Deployment
 
@@ -334,7 +347,7 @@ The central layer has no per-team code. At start-up it calls SpiceDB `ReflectSch
 | Concept | Rule | Code |
 |---|---|---|
 | **Resource type** (may be named in a request, takes grants) | `platform`, or any definition with a `parent` relation and the `view` and `manage_access` permissions | `AccessModel.cs:78-82` |
-| **Grantable role** | A relation of a resource type whose every allowed subject is `user` or `group#member`, with no wildcard and no caveat | `AccessModel.cs:84-89` |
+| **Grantable role** | A relation of a resource type whose every allowed subject is `user` or `group#member`, with no wildcard and no caveat | `AccessModel.cs:87-92` |
 | **Structural relation** | Anything that points at an object (`parent`, `owner`), which is never offered as a role | same |
 | **Object exists** | It has exactly one `parent` tuple (`platform:main` always exists) | `ObjectHierarchy.cs:31-61` |
 | **Root customer** (for group scope) | Found by walking `parent` tuples up the engine, not by reading any team's database | `ObjectHierarchy.cs` |
@@ -367,12 +380,12 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 
 | Gap | Why it matters | Status |
 |---|---|---|
-| **The app writes the whole schema at start-up** (`StartupSequence.cs:44`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | Proposed (step 2.2) |
-| **Start-up deletes every tuple of every type** (`StartupSequence.cs:51-52`) | This would wipe every team's data | Proposed (step 2.1) |
+| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:45`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema. The pipeline is Proposed (step 2.2) |
+| **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:52-53`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
 | **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Decided 2026-11-29, not built:** the write gateway refuses a reference across teams unless both objects have the same root customer (step 5) |
 | **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
-| **In-memory stores** | The app database is SQLite in memory (`src/Poc.Infrastructure/InfrastructureServiceCollectionExtensions.cs:35`), and SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
+| **In-memory stores** | The app database is SQLite: in memory in demo mode, one file in preserve mode (`src/Poc.Infrastructure/Persistence/PocDatabase.cs`). SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
 | **The resource tree lists only this app's types** | Another team's objects can be reached by link or by the `/access?type=&id=` page, but not by browsing (PRD rule 5 intersects with this app's tables) | By design for now |
 | **No packages yet** | Teams cannot consume the layer yet | Proposed (step 6) |
 

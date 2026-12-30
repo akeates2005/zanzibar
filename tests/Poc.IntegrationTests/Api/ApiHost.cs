@@ -30,6 +30,7 @@ public sealed class ApiHost : IAsyncDisposable
     private readonly WebApplication _issuer;
     private readonly HttpClient _issuerClient;
     private readonly Dictionary<string, string> _tokens = [];
+    private bool _ownsEngine = true;
 
     private ApiHost(NativeSpiceDbHost engine, WebApplication issuer, TokenFactory tokens, string issuerUrl,
         WebApplicationFactory<Program> factory, FaultInjectingRelationshipStore faults, CapturingLoggerProvider logs, ExportedSpanCollection spans)
@@ -61,17 +62,22 @@ public sealed class ApiHost : IAsyncDisposable
 
     public IServiceProvider Services => _factory.Services;
 
-    public static async Task<ApiHost> StartAsync(Action<Dictionary<string, string?>>? configure = null, string? publicIssuer = null, string? webRoot = null)
+    /// <param name="existingEngine">An engine that outlives this host, to see what a restart finds; <c>null</c> for one of its own.</param>
+    /// <param name="waitUntilReady"><c>false</c> for a system that is expected to stay unready.</param>
+    public static async Task<ApiHost> StartAsync(Action<Dictionary<string, string?>>? configure = null, string? publicIssuer = null, string? webRoot = null,
+        NativeSpiceDbHost? existingEngine = null, bool waitUntilReady = true)
     {
-        var engine = await NativeSpiceDbHost.StartAsync();
+        var engine = existingEngine ?? await NativeSpiceDbHost.StartAsync();
         try
         {
-            return await StartCoreAsync(engine, configure, publicIssuer, webRoot);
+            var host = await StartCoreAsync(engine, configure, publicIssuer, webRoot, waitUntilReady);
+            host._ownsEngine = existingEngine is null;
+            return host;
         }
         catch
         {
             // xunit does not call DisposeAsync when InitializeAsync throws, so a half-started host must clean up itself.
-            await engine.DisposeAsync();
+            if (existingEngine is null) await engine.DisposeAsync();
             throw;
         }
     }
@@ -102,7 +108,7 @@ public sealed class ApiHost : IAsyncDisposable
         }
     }
 
-    private static async Task<ApiHost> StartCoreAsync(NativeSpiceDbHost engine, Action<Dictionary<string, string?>>? configure, string? publicIssuer, string? webRoot)
+    private static async Task<ApiHost> StartCoreAsync(NativeSpiceDbHost engine, Action<Dictionary<string, string?>>? configure, string? publicIssuer, string? webRoot, bool waitUntilReady)
     {
         var (issuer, tokens, issuerUrl) = await StartIssuerAsync(publicIssuer, NativeSpiceDbHost.FreePort);
 
@@ -153,7 +159,7 @@ public sealed class ApiHost : IAsyncDisposable
 
         _ = factory.Server; // start the host (hosted services begin the start-up sequence)
         var host = new ApiHost(engine, issuer, tokens, issuerUrl, factory, faults ?? throw new InvalidOperationException("Fault store was not created."), logs, spans);
-        await host.WaitUntilReadyAsync(TimeSpan.FromSeconds(60));
+        if (waitUntilReady) await host.WaitUntilReadyAsync(TimeSpan.FromSeconds(60));
         return host;
     }
 
@@ -213,6 +219,6 @@ public sealed class ApiHost : IAsyncDisposable
         await _factory.DisposeAsync();
         await _issuer.DisposeAsync();
         Tokens.Dispose();
-        await Engine.DisposeAsync();
+        if (_ownsEngine) await Engine.DisposeAsync();
     }
 }

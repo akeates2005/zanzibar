@@ -7,6 +7,9 @@ namespace Poc.Application.Authorization;
 public interface IRelationshipReader
 {
     Task<IReadOnlyList<Relationship>> ReadAsync(RelationshipFilter filter, CancellationToken ct);
+
+    /// <summary>Whether at least one tuple matches, without reading the rest.</summary>
+    Task<bool> AnyAsync(RelationshipFilter filter, CancellationToken ct);
 }
 
 /// <summary>

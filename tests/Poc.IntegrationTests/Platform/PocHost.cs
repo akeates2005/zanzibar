@@ -19,9 +19,12 @@ public sealed class PocHost : IAsyncDisposable
 {
     private readonly NativeSpiceDbHost _engine;
 
-    private PocHost(NativeSpiceDbHost engine, ServiceProvider services, FaultInjectingRelationshipStore faults, PocOptions options)
+    private readonly bool _ownsEngine;
+
+    private PocHost(NativeSpiceDbHost engine, bool ownsEngine, ServiceProvider services, FaultInjectingRelationshipStore faults, PocOptions options)
     {
         _engine = engine;
+        _ownsEngine = ownsEngine;
         Services = services;
         Faults = faults;
         Options = options;
@@ -33,9 +36,10 @@ public sealed class PocHost : IAsyncDisposable
 
     public PocOptions Options { get; }
 
-    public static async Task<PocHost> CreateAsync(bool runStartup, Action<PocOptions>? configure = null)
+    /// <param name="existingEngine">An engine that outlives this host, to see what a restart finds; <c>null</c> for one of its own.</param>
+    public static async Task<PocHost> CreateAsync(bool runStartup, Action<PocOptions>? configure = null, NativeSpiceDbHost? existingEngine = null)
     {
-        var engine = await NativeSpiceDbHost.StartAsync();
+        var engine = existingEngine ?? await NativeSpiceDbHost.StartAsync();
         var options = new PocOptions
         {
             SqliteDatabaseName = $"poc-{Guid.NewGuid():N}",
@@ -55,7 +59,7 @@ public sealed class PocHost : IAsyncDisposable
             faults = new FaultInjectingRelationshipStore(new SpiceDbRelationshipStore(sp.GetRequiredService<SpiceDbConnection>()))));
 
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
-        var host = new PocHost(engine, provider, provider.GetRequiredService<IRelationshipStore>() as FaultInjectingRelationshipStore ?? faults!, options);
+        var host = new PocHost(engine, existingEngine is null, provider, provider.GetRequiredService<IRelationshipStore>() as FaultInjectingRelationshipStore ?? faults!, options);
         if (!runStartup) return host;
         try
         {
@@ -84,6 +88,6 @@ public sealed class PocHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Services.DisposeAsync();
-        await _engine.DisposeAsync();
+        if (_ownsEngine) await _engine.DisposeAsync();
     }
 }

@@ -7,7 +7,7 @@ import { EmptyState, NotFoundPanel, PageTitle, QueryBoundary } from '../../compo
 import { formatDateTime } from '../../lib/format';
 import { ConfirmModal } from '../resources/dialogs';
 
-/** Outbox state, reconciliation, and the reset that rebuilds both stores. Platform administrators only. */
+/** Outbox state, reconciliation and, in demo mode, the reset that rebuilds both stores. Platform administrators only. */
 export function SystemPage() {
   const me = useMe();
   return (
@@ -55,7 +55,7 @@ function SystemBody() {
 
             <Card withBorder padding="md" data-testid="reconciliation">
               <Title order={5} mb="xs">Reconciliation</Title>
-              <Text c="dimmed" size="sm" mb="sm">Compares every parent and owner reference in the database with the tuples in SpiceDB. Detecting drift changes nothing; repair is a separate, explicit step.</Text>
+              <Text c="dimmed" size="sm" mb="sm">Compares every parent and owner reference in the database with the tuples in SpiceDB. Detecting drift changes nothing; repair is a separate, explicit step. Repair does not restore grants or group memberships.</Text>
               <Group mb="sm">
                 <Button loading={run.isPending} onClick={() => { run.mutate({ repair: false }); }}>Run reconciliation</Button>
                 <Button variant="default" loading={run.isPending} onClick={() => { run.mutate({ repair: true }); }}>Run and repair</Button>
@@ -77,10 +77,13 @@ function SystemBody() {
         )}
       </QueryBoundary>
 
-      <Alert color="red" title="Reset data" data-testid="reset">
-        <Text size="sm" mb="sm">Wipes SpiceDB and the database and reseeds both from the seed scenario. Every change made since start-up is lost.</Text>
-        <Button color="red" onClick={() => { setResetting(true); }}>Reset data</Button>
-      </Alert>
+      {/* Offered only once the mode is known to be Demo: a system that keeps its data refuses the reset. */}
+      {status.data?.startupMode === 'Demo' ? (
+        <Alert color="red" title="Reset data" data-testid="reset">
+          <Text size="sm" mb="sm">Wipes SpiceDB and the database and reseeds both from the seed scenario. Every change made since start-up is lost.</Text>
+          <Button color="red" onClick={() => { setResetting(true); }}>Reset data</Button>
+        </Alert>
+      ) : null}
       <ConfirmModal opened={resetting} onClose={() => { setResetting(false); }} busy={reset.isPending} title="Reset data" message="Wipe both stores and reseed? Every change since start-up is lost." confirmLabel="Reset data" onConfirm={() => { reset.mutate(undefined); }} />
     </Stack>
   );

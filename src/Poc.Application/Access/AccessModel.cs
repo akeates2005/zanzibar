@@ -58,6 +58,9 @@ public sealed class AccessModel
         return new AccessModel(definitions.ToList());
     }
 
+    /// <summary>Whether the schema defines the type at all, resource or not.</summary>
+    public bool HasType(string type) => _definitions.ContainsKey(type);
+
     public bool IsResourceType(string type) => _grantableByType.ContainsKey(type);
 
     /// <summary>The grantable relations of a type, in schema order; empty for a type that is not a resource type.</summary>

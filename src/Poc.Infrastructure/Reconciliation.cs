@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Poc.Application.Common;
 using Poc.Application.Reconciliation;
 using Poc.Infrastructure.Projection;
 using Poc.Infrastructure.Startup;
@@ -7,12 +8,22 @@ using Poc.Infrastructure.Startup;
 namespace Poc.Infrastructure;
 
 /// <summary>Runs reconciliation and keeps the latest result for the System screen. Used by the worker and on demand.</summary>
-public sealed partial class ReconciliationRunner(ReconciliationService service, ILogger<ReconciliationRunner> logger)
+public sealed partial class ReconciliationRunner(
+    ReconciliationService service, StoreAssessment assessment, PocOptions options, ILogger<ReconciliationRunner> logger)
 {
+    /// <summary>The conflict code when a repair is refused because a store has lost its data.</summary>
+    public const string StoreEmptyCode = "store_empty";
+
     public ReconciliationReport? Latest { get; private set; }
 
     public async Task<ReconciliationReport> RunAsync(bool repair, CancellationToken ct)
     {
+        // Against an empty database every structural tuple looks unexpected, and a repair would delete them all. The watchdog
+        // stops the API when a store is lost, but only at its next check.
+        if (repair && options.StartupMode == StartupMode.Preserve
+            && await assessment.RunAsync(ct).ConfigureAwait(false) is { Reason: { } reason })
+            throw new ConflictException($"Repair refused. {reason}") { Code = StoreEmptyCode };
+
         var report = await service.RunAsync(ct).ConfigureAwait(false);
         if (repair && !report.InSync)
         {

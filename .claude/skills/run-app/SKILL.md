@@ -100,4 +100,5 @@ scripts/spicedb-local.sh stop
 ss -ltn | grep -E ':(5080|5090|5173|50051)\b' || echo "ports free"
 ```
 
-All data is in memory and is lost on stop by design. The next start reseeds it.
+In demo mode (the default) all data is in memory and is lost on stop by design. The next start reseeds it. Preserve mode
+keeps its database file: see `README.md`, "Keeping data".

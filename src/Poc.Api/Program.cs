@@ -12,15 +12,15 @@ using Poc.Infrastructure;
 using OpenApi = Microsoft.OpenApi;
 using Poc.Infrastructure.SpiceDb;
 
+// A command, not the API: it reads the same configuration (its own options are not configuration, so they are left out) and exits.
+if (args is [BootstrapCommand.Verb, ..])
+    return await BootstrapCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 // ---- Configuration: every environment-specific value comes from configuration, never from code -------------------
-var pocOptions = new PocOptions();
-config.GetSection("Poc").Bind(pocOptions);
-// A relative schema path means "next to the application", not "relative to wherever the process was started": the working
-// directory differs under `dotnet run`, a service manager or a container, and the build copies the schema beside the binaries.
-if (!Path.IsPathRooted(pocOptions.SchemaPath)) pocOptions.SchemaPath = Path.Combine(AppContext.BaseDirectory, pocOptions.SchemaPath);
+var pocOptions = PocConfiguration.Load(config);
 
 var authority = config["Authentication:Authority"];
 if (string.IsNullOrWhiteSpace(authority))
@@ -141,7 +141,7 @@ builder.Services.AddOpenApi(o =>
                 ["detail"] = new OpenApi.OpenApiSchema { Type = NullableString },
                 ["traceId"] = new OpenApi.OpenApiSchema { Type = NullableString },
                 ["permission"] = new OpenApi.OpenApiSchema { Type = NullableString, Description = "Present on 403: the permission the caller lacks." },
-                ["code"] = new OpenApi.OpenApiSchema { Type = NullableString, Description = "Present on 422: a stable rule code." },
+                ["code"] = new OpenApi.OpenApiSchema { Type = NullableString, Description = "Present on 422, and on a 409 that has one: a stable code." },
             },
         };
         document.Security ??= [];
@@ -212,7 +212,8 @@ if (serveClient)
         .WithMetadata(new AccessRequirement.Anonymous("The built client's entry page: static, no data."));
 }
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 static bool IsWellFormedId(string id)
 {
