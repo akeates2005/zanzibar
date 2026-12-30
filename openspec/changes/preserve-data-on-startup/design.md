@@ -35,7 +35,7 @@ See `proposal.md` for motivation. The facts that shape the approach:
 
 ### 1. A separate preserve sequence, chosen at composition
 
-Add `PreserveStartup` beside `StartupSequence` behind a small `IStartup` interface, and register one of them according to
+Add `PreserveStartup` beside `StartupSequence` behind a small `IStoreStartup` interface, and register one of them according to
 `Poc:StartupMode` (`Demo` or `Preserve`). `PreserveStartup` takes no dependency on `PocDatabase.ClearAsync`, `Seeder`
 or `ISchemaStore.WriteAsync`, and takes `IRelationshipReader` rather than `IRelationshipStore`.
 
@@ -49,7 +49,8 @@ directly; its only route to a write is the outbox projector.
 
 | Schema | Database | SpiceDB | Result |
 |---|---|---|---|
-| missing or incomplete | any | any | `SchemaUnusable` |
+| missing | any | any | `SchemaMissing` |
+| incomplete | any | any | `SchemaIncomplete` |
 | usable | has data | has data | `Serve` |
 | usable | empty | empty | `NotBootstrapped` |
 | usable | has data | empty | `EngineEmpty` |
@@ -69,8 +70,8 @@ whole system down, and Andrew chose to stop only on a mismatch.
 
 ### 3. Preserve start-up order
 
-1. Wait for the engine, as today.
-2. Open the database file and create its tables if it has none.
+1. Open the database file and create its tables if it has none.
+2. If the engine cannot be reached, record the reason, stay unready and try again later.
 3. Load the access model and run the assessment. If the result is not `Serve`, record the reason, stay unready and try
    again later.
 4. Flush the outbox. Stay unready only when `EngineUnavailable` is true.
@@ -91,7 +92,8 @@ for up to one interval. They cannot be allowed wrongly, because an empty engine 
 `Poc:DatabasePath` sets the file. `PocDatabase` builds a file connection string in place of the in-memory one, and the
 keep-alive connection is needed only in memory. Validation happens when options are bound:
 
-- Preserve without a path is refused.
+- Preserve without a path is refused, and so is a relative path, which would name a different file in each working
+  directory.
 - Demo with a path is refused. Demo is the default mode, so this catches the dangerous mistake of losing the mode setting
   on a system that holds real data.
 

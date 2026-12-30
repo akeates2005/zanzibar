@@ -641,6 +641,7 @@ export interface components {
             outboxFailed: number;
             /** Format: double */
             outboxLagSeconds: number | null;
+            reason: string | null;
         };
         InheritedGrantView: {
             relation: string;
@@ -675,6 +676,7 @@ export interface components {
             ready: boolean;
             /** Format: int32 */
             startupCount: number;
+            startupMode: components["schemas"]["StartupMode"];
         };
         OutboxFailure: {
             /** Format: int64 */
@@ -709,7 +711,7 @@ export interface components {
             traceId?: string | null;
             /** @description Present on 403: the permission the caller lacks. */
             permission?: string | null;
-            /** @description Present on 422: a stable rule code. */
+            /** @description Present on 422, and on a 409 that has one: a stable code. */
             code?: string | null;
         };
         QuantityRequest: {
@@ -725,6 +727,8 @@ export interface components {
             /** Format: int32 */
             skippedPending: number;
         };
+        /** @enum {unknown} */
+        StartupMode: "Demo" | "Preserve";
         SubjectRequest: {
             type: string | null;
             id: string | null;

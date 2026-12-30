@@ -43,6 +43,22 @@ public sealed class SpiceDbRelationshipStore(SpiceDbConnection connection) : IRe
         }, ct);
     }
 
+    public Task<bool> AnyAsync(RelationshipFilter filter, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        var request = new Az.ReadRelationshipsRequest
+        {
+            Consistency = SpiceDbConnection.FullyConsistent,
+            RelationshipFilter = filter.ToProto(),
+            OptionalLimit = 1,
+        };
+        return connection.RunAsync("ReadRelationships", async deadline =>
+        {
+            using var call = connection.Permissions.ReadRelationships(request, deadline: deadline, cancellationToken: ct);
+            return await call.ResponseStream.MoveNext(ct).ConfigureAwait(false);
+        }, ct);
+    }
+
     public async Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);

@@ -3,15 +3,16 @@ using Poc.Infrastructure.Startup;
 namespace Poc.Api.Hosting;
 
 /// <summary>
-/// While start-up (or a System reset) is rebuilding both stores, every <c>/api</c> request is refused with 503 instead of
-/// reading a half-built database. <c>/health</c> and the API description stay reachable.
+/// While the system is not ready (start-up or a System reset is rebuilding both stores or, in preserve mode, a store is
+/// missing its data), every <c>/api</c> request is refused with 503 and the reason, instead of reading stores that cannot
+/// give a right answer. <c>/health</c> and the API description stay reachable.
 /// </summary>
 public sealed class ReadinessMiddleware(RequestDelegate next)
 {
     public async Task InvokeAsync(HttpContext context, RuntimeState state, IProblemDetailsService problems)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (!state.IsReady && context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
+        if (state.NotReadyReason is { } reason && context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             context.Response.Headers.RetryAfter = "2";
@@ -21,8 +22,8 @@ public sealed class ReadinessMiddleware(RequestDelegate next)
                 ProblemDetails = new Microsoft.AspNetCore.Mvc.ProblemDetails
                 {
                     Status = StatusCodes.Status503ServiceUnavailable,
-                    Title = "Starting",
-                    Detail = "The system is rebuilding its data and is not ready yet.",
+                    Title = "Not ready",
+                    Detail = reason,
                 },
             }).ConfigureAwait(false);
             return;

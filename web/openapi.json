@@ -5030,7 +5030,8 @@
           "engine",
           "outboxPending",
           "outboxFailed",
-          "outboxLagSeconds"
+          "outboxLagSeconds",
+          "reason"
         ],
         "type": "object",
         "properties": {
@@ -5054,6 +5055,10 @@
           "outboxLagSeconds": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
             "nullable": true
           }
         }
@@ -5167,7 +5172,8 @@
           "outbox",
           "reconciliation",
           "ready",
-          "startupCount"
+          "startupCount",
+          "startupMode"
         ],
         "type": "object",
         "properties": {
@@ -5193,6 +5199,9 @@
           "startupCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "startupMode": {
+            "$ref": "#/components/schemas/StartupMode"
           }
         }
       },
@@ -5300,7 +5309,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Present on 422: a stable rule code.",
+            "description": "Present on 422, and on a 409 that has one: a stable code.",
             "nullable": true
           }
         },
@@ -5352,6 +5361,12 @@
             "format": "int32"
           }
         }
+      },
+      "StartupMode": {
+        "enum": [
+          "Demo",
+          "Preserve"
+        ]
       },
       "SubjectRequest": {
         "required": [

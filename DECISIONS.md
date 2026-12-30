@@ -15,6 +15,7 @@ Choices made where PRD.md is silent or where the environment forced a deviation.
 | D7 | Phase 6 exit: "`docker compose up` from a clean clone reaches a working application with no manual step" | **Not verified.** The Dockerfiles and the full Compose file are written and pass static checks, and everything about them except the container runtime is exercised natively, but no image has ever been built or run | Docker is unavailable (D2, D3). What *is* proven: `scripts/check-compose.py` enforces the file's invariants (localhost-only ports, pinned SpiceDB, telemetry off, no baked secrets, non-root images, the API's authority equal to the name tokens carry), and `npm run e2e:published` runs ten browser journeys against the same `dotnet publish` output the image contains, serving the built client, in Production, with every setting from the environment and the issuer reached by a different name than its tokens carry. What is **not** proven: that the images build, that the base-image tags resolve as expected on the target, that the container user can read its files, and that service start order and networking behave. These are the first things to check when Docker is available. |
 | D8 | Object types `domain`, `wallet`, `subscription`; the API names the object in the path (`/access/{type}/{id}/grants`, `/{parentType}/{id}/children`) | **`commerce/domain`, `commerce/wallet`, `commerce/subscription`**; the API names the object in the query string (`/access/grants?type=&id=`, `/children?type=&id=`) | Agreed with Andrew on 2026-11-17, as preparation for a shared, multi-team engine. Access values are unchanged; the matrix cells are renamed, not altered (PRD rule 4). See "Team-prefixed object types" below. |
 | D9 | Groups is a screen of its own at `/customers/{id}/groups` and `/platform/groups` (Screens table), reached by a link | Groups is a **tab** on the customer and on the platform, beside Details and Access, at `/resources/customer/{id}/groups` and `/resources/platform/main/groups`. The PRD's URLs redirect there and keep `?group=` | Asked for by Andrew on 2026-11-19. The screen's content and its permissions (`view` on the owner; edit controls need `manage`) are unchanged. See "Groups as a tab" below. |
+| D10 | "Restart behaviour" (the API wipes and reseeds at start-up) and "Start-up and reconciliation" (start-up writes the schema and deletes all relationships; schema loss triggers a rebuild) | **Demo mode, the default, does exactly that. Preserve mode does none of it:** it never wipes, seeds or writes the schema, and it stops serving instead of rebuilding when a store is lost | The PRD's reason is that both stores are in memory. Real data needs the opposite. Andrew chose on 2026-12-30 that a mismatch leaves the API unready with the reason, and that a one-off command creates the first administrator. See "Preserve mode" below. |
 
 The integration test fixture will sit behind an interface so it can start a native SpiceDB process now and swap to Testcontainers later without changing tests.
 
@@ -739,3 +740,38 @@ are in the session scratchpad and will be cleared; nothing was committed. The pl
 - **The CLI is a separate install** on each machine or container: `npm install -g @fission-ai/openspec@latest`.
 - **Telemetry:** the CLI collects anonymous usage statistics by default. `OPENSPEC_TELEMETRY=0` turns it off.
 - **Not verified:** the links on a Windows checkout, and a change taken through the propose, apply and archive skills.
+
+## Preserve mode: start-up that keeps data (2026-12-30, D10; NEXT-STEPS 2.1 and 2.2)
+
+Specified and planned as the OpenSpec change `preserve-data-on-startup`, whose design holds the alternatives considered.
+
+**Decided by Andrew**
+- When one store has data and the other is empty, the API stays unready, says why and changes nothing.
+- An empty system gets its first platform administrator from a one-off command that names them.
+
+**Decided here**
+- **Demo stays the default,** so the PRD's behaviour, the matrix and the journeys are untouched. `Poc:DatabasePath` in demo
+  mode is refused, which catches a lost mode setting on a system with real data. Losing both settings is not caught.
+- **A relative database path is refused.** It would name a different file in each working directory, so the API and
+  `bootstrap-admin` could disagree.
+- **Separate classes, not a branch.** In preserve mode `StartupSequence` and `Seeder` are not registered, and an architecture
+  test stops `PreserveStartup` and `StoreAssessment` from depending on them or on `IRelationshipStore`.
+- **"Holds data" is any row in any table, or any tuple on a type this application uses.** Another team's tuples on a shared
+  engine don't count. Only a store that lost everything is detected, not one that lost a part.
+- **The deployed schema must hold every type, relation and permission our constants name.** Extra types are fine.
+- **A message that failed for good does not stop a restart** in preserve mode. Its object stays denied, and it stays on the
+  System screen. In demo mode any unprocessed message still fails start-up.
+- **Repair is refused while a store is empty** (409 `store_empty`). Against an empty database every parent and owner tuple
+  looks unexpected, and a repair would delete them all. Reset is refused too (409 `reset_disabled`).
+- **`bootstrap-admin` may finish its own interrupted run,** for the same user id. Otherwise a crash between the user row and the
+  grant would leave a system that neither serves nor bootstraps. It keeps the name and email address already stored.
+- **Not-ready answers give a reason** in `/health` and in the 503 problem, whose title is now "Not ready" (was "Starting").
+
+**Known limits**
+- After a loss, the API can serve from an empty engine until the next check (10 s by default). People may be wrongly refused
+  in that time, but not wrongly allowed.
+- `EnsureCreated` never alters an existing file, so a change to the tables needs a new one until migrations arrive.
+- Only the bootstrap command and the demo seeder create users.
+
+**Not verified:** a SpiceDB with a durable datastore (the tests keep one memory engine running across API restarts), restoring
+real backups, several API instances on one file, and preserve mode in Docker (D3, D7).

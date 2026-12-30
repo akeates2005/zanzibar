@@ -23,6 +23,7 @@ public sealed partial class ApiExceptionHandler(IProblemDetailsService problems,
         {
             NotFoundException => (404, "Not found", "No such object, or you may not know that it exists.", null),
             PermissionDeniedException e => (403, "Forbidden", $"You lack the '{e.Permission}' permission.", new Dictionary<string, object?> { ["permission"] = e.Permission }),
+            ConflictException { Code: { } code } e => (409, "Conflict", e.Message, new Dictionary<string, object?> { ["code"] = code }),
             ConflictException e => (409, "Conflict", e.Message, null),
             RuleViolationException e => (422, "Request refused", e.Message, new Dictionary<string, object?> { ["code"] = e.Code }),
             DomainRuleException e => (422, "Request refused", e.Message, new Dictionary<string, object?> { ["code"] = "domain_rule" }),

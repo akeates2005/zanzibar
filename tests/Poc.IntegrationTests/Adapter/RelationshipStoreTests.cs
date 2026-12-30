@@ -30,6 +30,21 @@ public sealed class RelationshipStoreTests(SpiceDbFixture fx)
     }
 
     [Fact]
+    public async Task Any_tells_an_empty_match_from_a_populated_one()
+    {
+        var wallet = NewWallet();
+        var filter = new RelationshipFilter(WalletSchema.Type, wallet.Id);
+        Assert.False(await fx.Relationships.AnyAsync(filter, Ct));
+
+        await fx.Relationships.WriteAsync(
+            [RelationshipUpdate.Touch(Viewer(wallet, SubjectRef.User("a"))), RelationshipUpdate.Touch(Viewer(wallet, SubjectRef.User("b")))], Ct);
+
+        Assert.True(await fx.Relationships.AnyAsync(filter, Ct));
+        Assert.True(await fx.Relationships.AnyAsync(new RelationshipFilter(WalletSchema.Type), Ct));
+        await Assert.ThrowsAsync<AuthorizationUnavailableException>(() => fx.Relationships.AnyAsync(new RelationshipFilter("nonsense"), Ct));
+    }
+
+    [Fact]
     public async Task Write_applies_touch_and_delete_together_in_one_request()
     {
         var wallet = NewWallet();

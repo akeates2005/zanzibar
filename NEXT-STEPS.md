@@ -45,23 +45,23 @@ Postgres.
 - **Ask first:** pushing a workflow is outward-facing, so show Andrew the file before pushing it.
 - **Done when:** both jobs are green on GitHub, and D3, D6 and D7 in `DECISIONS.md` are updated with the result.
 
-### 2. Harden the app in place: Proposed (2026-11-15 production design, step 1)
+### 2. Harden the app in place: 1 done, 2 done in the app, 3 and 4 Proposed (2026-11-15 production design, step 1)
 
 Each of these is its own increment, ending green:
-1. **Start-up stops wiping.** `StartupSequence` deletes every relationship and clears the database on each start
-   (`src/Poc.Infrastructure/Startup/StartupSequence.cs:47-53`). Production start-up should flush the outbox and stop;
-   seeding becomes a one-off command.
-2. **The app stops writing the schema.** It writes the whole schema at start-up (line 44). On a shared engine that would
-   delete other teams' definitions: a schema write replaces the whole schema and refuses only where data exists (proven
-   2026-11-15 and 2026-11-17). Schema moves to a pipeline step: compile the per-team files, run `zed validate` on each
+1. **Start-up stops wiping: Done (2026-12-30).** `Poc:StartupMode=Preserve` keeps the data it finds, and `bootstrap-admin`
+   creates the first administrator. Demo mode stays the default and still wipes. See `DECISIONS.md` D10.
+2. **The app stops writing the schema: Done in preserve mode (2026-12-30); the pipeline is Proposed.** Until it exists,
+   someone deploys the schema with `zed`. On a shared engine a write from the app would delete other teams' definitions: a
+   schema write replaces the whole schema and refuses only where data exists (proven 2026-11-15 and 2026-11-17). The
+   pipeline step: compile the per-team files, run `zed validate` on each
    team's `validation.yaml`, then one serialised write.
-3. **Durable stores.** Postgres for the app database (today in-memory SQLite, `InfrastructureServiceCollectionExtensions.cs:35`)
+3. **Durable stores.** Postgres for the app database (today SQLite, in memory or one file, `PocDatabase.cs`), with migrations,
    and for SpiceDB's datastore. CockroachDB is a poor fit while the app relies on full consistency: its docs say
    `fully_consistent` does not guarantee read-after-write there.
 4. **A consistency policy** instead of `FullyConsistent` on every call (`SpiceDbAuthorizer.cs`). Use at-least-as-fresh with
    the stored ZedToken by default, and full consistency for access-management screens.
-- **Ask first:** each of these changes PRD decisions (in-memory stores, reseed on start, fully consistent everywhere), so
-  record them as deviations.
+- **Ask first:** items 3 and 4 change PRD decisions (in-memory stores, fully consistent everywhere), so record them as
+  deviations.
 - **Needs step 1** to prove anything that touches Postgres.
 
 ### 3. Read types, roles and id rules from the deployed schema: Done (2026-11-18; see DECISIONS.md, "Steps 3 and 4 finished")
@@ -128,7 +128,7 @@ CODEOWNERS                                       # core → platform, teams/<t> 
 1. `zed schema compile`.
 2. `zed validate --fail-on-warn` on each `validation.yaml`.
 3. Each definition sits under its team's prefix.
-4. Each resource type meets the type contract (the `AccessModel.cs:78-89` rules).
+4. Each resource type meets the type contract (the `AccessModel.cs:81-92` rules).
 5. Arrows into other teams' types stay within the contract and the declared exports, checked with
    `DependentRelations` on a scratch engine.
 6. No breaking change against production, found with `DiffSchema`.
@@ -155,15 +155,15 @@ them at run time.
   It then runs an ownership check at full consistency with `MustMatch` preconditions, and applies the same-customer
   rule (step 5).
 - **Access Management**, split out as in step 6. The access model must reload when a schema is deployed: today it
-  loads once, at `StartupSequence.cs:46`.
+  loads once, at start-up (`StartupSequence.cs:47`, `PreserveStartup.cs`).
 
 **SDK.** It keeps today's `IAuthorizer` and `IRelationshipStore` ports (`src/Poc.Application/Authorization/`), but
 implements them as clients of the service. It also generates typed permission constants from each team's own `.zed`
 file.
 
 **Prerequisites:**
-- Steps 2.1 and 2.2. The start-up wipe deletes the registry (observed), and the start-up schema write would delete
-  other teams' types.
+- Run the app in preserve mode (steps 2.1 and 2.2). In demo mode the start-up wipe deletes the registry (observed), and the
+  start-up schema write would delete other teams' types.
 - `PermissionConstantsTests.cs:36-40` requires a C# class for every type in the schema, so it must be limited to this
   app's prefix plus the core types.
 - Moving `validation.yaml` into `authz/core/` changes the path of the PRD matrix file. Its content is unchanged.

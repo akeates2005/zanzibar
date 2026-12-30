@@ -67,6 +67,12 @@ public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : 
         return inner.ReadAsync(filter, ct);
     }
 
+    public Task<bool> AnyAsync(RelationshipFilter filter, CancellationToken ct)
+    {
+        ThrowIfDown("ReadRelationships");
+        return inner.AnyAsync(filter, ct);
+    }
+
     public Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
     {
         ThrowIfDown("DeleteRelationships");

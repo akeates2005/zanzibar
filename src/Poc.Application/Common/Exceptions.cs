@@ -17,6 +17,9 @@ public sealed class ConflictException : Exception
         : base(message, inner)
     {
     }
+
+    /// <summary>A stable code for conflicts a client may want to tell apart; <c>null</c> for the ordinary ones.</summary>
+    public string? Code { get; init; }
 }
 
 /// <summary>A rule the schema cannot express, or a malformed grant, refused before anything was written. Maps to 422.</summary>

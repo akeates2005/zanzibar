@@ -11,7 +11,8 @@ using Poc.Infrastructure.Seeding;
 namespace Poc.Infrastructure.Startup;
 
 /// <summary>
-/// Both stores are in memory, so they are always rebuilt together (PRD: Start-up and reconciliation): wait for the
+/// Start-up in demo mode, and the only code that wipes. Both stores are in memory, so they are always rebuilt together
+/// (PRD: Start-up and reconciliation): wait for the
 /// engine, write the schema, delete every relationship, empty and reseed the database, flush the outbox, then issue
 /// the seed grants through the real commands. Running it again is a full reset.
 /// </summary>
@@ -25,13 +26,13 @@ public sealed partial class StartupSequence(
     OutboxProjector projector,
     IServiceScopeFactory scopes,
     RuntimeState state,
-    ILogger<StartupSequence> logger) : IDisposable
+    ILogger<StartupSequence> logger) : IStoreStartup, IDisposable
 {
     private readonly SemaphoreSlim _running = new(1, 1);
 
     public void Dispose() => _running.Dispose();
 
-    public async Task RunAsync(CancellationToken ct)
+    public async Task<bool> RunAsync(CancellationToken ct)
     {
         await _running.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -66,6 +67,7 @@ public sealed partial class StartupSequence(
 
             state.MarkReady();
             LogReady(state.StartupCount);
+            return true;
         }
         finally
         {

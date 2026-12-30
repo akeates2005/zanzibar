@@ -72,6 +72,9 @@ public sealed record ReconciliationTupleDto(string Tuple);
 public sealed record ReconciliationDto(
     DateTimeOffset At, bool InSync, IReadOnlyList<string> Missing, IReadOnlyList<string> Unexpected, int SkippedPending);
 
-public sealed record OutboxDto(OutboxStatus Outbox, ReconciliationDto? Reconciliation, bool Ready, int StartupCount);
+public sealed record OutboxDto(
+    OutboxStatus Outbox, ReconciliationDto? Reconciliation, bool Ready, int StartupCount, Poc.Infrastructure.StartupMode StartupMode);
 
-public sealed record HealthResponse(string Status, bool Ready, string Engine, int OutboxPending, int OutboxFailed, double? OutboxLagSeconds);
+/// <param name="Reason">Why the system is not ready; <c>null</c> when it is.</param>
+public sealed record HealthResponse(
+    string Status, bool Ready, string Engine, int OutboxPending, int OutboxFailed, double? OutboxLagSeconds, string? Reason);
