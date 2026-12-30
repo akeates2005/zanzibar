@@ -22,7 +22,9 @@ need zed; need spicedb; need bash
 
 # --- Phase 1: the model, proven in isolation -------------------------------------------------
 stage "Schema: zed validate (seed tuples + full access matrix)"
-zed validate --fail-on-warn authz/validation.yaml || fail "authz/validation.yaml"
+for rules in authz/validation.yaml authz/*.validation.yaml; do
+  zed validate --fail-on-warn "$rules" || fail "$rules"
+done
 zed validate --fail-on-warn authz/schema.zed || fail "authz/schema.zed"
 # Guard against the matrix being silently thinned: each of the 10 users x 7 PRD columns must be asserted
 # (true or false; zed checks the value against the schema). Presence is checked by name, not by count.
@@ -35,7 +37,7 @@ for u in priya sam alice bob heidi carol dave erin grace frank; do
   done
 done
 (( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/validation.yaml"
-pass "zed validate: schema + validation.yaml (all 70 PRD matrix cells present and passing)"
+pass "zed validate: schema + every *validation.yaml (all 70 PRD matrix cells present and passing)"
 
 stage "Schema: loads into a live SpiceDB"
 SMOKE_PORT="${VERIFY_SPICEDB_PORT:-50061}"; SMOKE_METRICS="${VERIFY_SPICEDB_METRICS_PORT:-9091}"

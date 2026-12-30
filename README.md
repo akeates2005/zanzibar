@@ -188,7 +188,8 @@ export Poc__DatabasePath="$HOME/zanzibar-data/poc.db"   # an absolute path
 mkdir -p "$HOME/zanzibar-data"
 
 # 1. deploy the schema (the API never does in this mode)
-zed schema write authz/schema.zed --endpoint localhost:50051 --token "$Poc__SpiceDb__PresharedKey" --insecure
+#    use an absolute path: `dotnet run` starts the command in the project's directory
+dotnet run --project src/Poc.Api -- deploy-schema --schema "$PWD/authz/schema.zed"
 
 # 2. create the first platform administrator, once
 dotnet run --project src/Poc.Api -- bootstrap-admin --id priya --name "Priya Patel" --email priya@zanzibar.example
@@ -198,6 +199,27 @@ dotnet run --project src/Poc.Api
 ```
 
 If step 2 is interrupted, run the same command again. It refuses a system that already holds data.
+
+**Changing the schema.** Run `deploy-schema` again with the new file. It needs `zed` on the PATH, and works in this order:
+
+1. It runs every `*validation.yaml` beside the schema, and refuses a schema that fails one or that lacks something the
+   application uses. Nothing overrides these two refusals.
+2. It lists every difference from the live schema. New types, relations, permissions and caveats are safe and deploy
+   straight away, unless a rule already points at the new name.
+3. Anything else needs approval. The command writes nothing, prints a code and exits with 3. Read the list, then run the
+   same command with `--approve <code>`. The code stops working if the file, the live schema or the SpiceDB address changes.
+4. It writes the schema and reads it back to confirm.
+
+- **`--check`** does everything except the write.
+- **Exit codes:** 0 done or nothing to do, 1 refused or failed, 2 wrong usage, 3 approval needed.
+- **One person deploys at a time.** SpiceDB has no lock on schema writes, so two deployments in the same moment can overwrite
+  each other.
+- **To add something,** deploy the schema first and the API that uses it second. **To remove something,** deploy the API that
+  no longer uses it first. Run the command from the version of the application you are deploying for.
+- **Restart the API** after a change to types or relations. It reads them once, at start-up.
+- **To undo a deployment,** deploy the previous file. That is a change like any other and may need its own approval.
+- **Do not deploy this repository's schema to a SpiceDB that other teams share.** It holds only this application's types, so
+  the others show as removed, and approving that deletes any that hold no data.
 
 - **Use a SpiceDB with a durable datastore for real data.** `scripts/spicedb-local.sh` keeps everything in memory, so
   restarting it loses the grants, and the API then stops serving until SpiceDB is restored.
@@ -234,7 +256,7 @@ Everything environment-specific comes from configuration (environment variables 
 ./verify.sh      # the only definition of "passing"; CI runs the same script
 ```
 
-It runs, in order: `zed validate` over the matrix; the schema loaded into a live SpiceDB; format, build (warnings are
+It runs, in order: `zed validate` over the matrix and the role rules; the schema loaded into a live SpiceDB; format, build (warnings are
 errors) and every .NET test; the generated client types; the client's type check, lint and unit tests; the browser journeys
 in Chrome against the dev stack and again against the published build; and that nothing was left running.
 
@@ -246,7 +268,7 @@ that the database and the engine agree.
 ## Layout
 
 ```
-authz/            schema.zed and validation.yaml (the matrix)
+authz/            schema.zed, validation.yaml (the matrix) and roles.validation.yaml (rules the matrix has no user for)
 src/Poc.Domain    aggregates and events, references nothing
 src/Poc.Application   use cases, ports, permission constants
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery

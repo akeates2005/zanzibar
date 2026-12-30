@@ -15,7 +15,7 @@ public sealed class SpiceDbFixture : IAsyncLifetime
 
     public IRelationshipStore Relationships { get; private set; } = null!;
 
-    public ISchemaStore Schema { get; private set; } = null!;
+    public SpiceDbSchemaStore Schema { get; private set; } = null!;
 
     public ISpiceDbHost Host => _host ?? throw new InvalidOperationException("Fixture not initialised.");
 

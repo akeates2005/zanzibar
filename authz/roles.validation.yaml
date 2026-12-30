@@ -1,0 +1,10 @@
+# Role rules that the PRD matrix has no user for. `zed validate authz/roles.validation.yaml` must pass.
+# Kept apart from validation.yaml, whose tuples and matrix come from PRD.md and are read by the .NET tests as the seed.
+schemaFile: schema.zed
+relationships: |-
+  commerce/wallet:probe#viewer@user:wallet-viewer
+assertions:
+  assertTrue:
+    - "commerce/wallet:probe#view@user:wallet-viewer"
+  assertFalse:
+    - "commerce/wallet:probe#spend@user:wallet-viewer"

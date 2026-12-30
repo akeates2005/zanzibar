@@ -103,6 +103,7 @@ definition commerce/wallet {
   the grant commands (`PRD.md:91`).
 - `authz/validation.yaml` holds the seed tuples and the expected-access matrix (88 assertions), run with `zed validate`
   inside `verify.sh`. The matrix may not change without Andrew's agreement (PRD rule 4).
+  `authz/roles.validation.yaml` holds rules that the matrix has no user for.
 
 Three rules can't be written in a Zanzibar schema, so the service enforces them in code (`PRD.md:194-200`):
 
@@ -380,8 +381,8 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 
 | Gap | Why it matters | Status |
 |---|---|---|
-| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:45`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema. The pipeline is Proposed (step 2.2) |
-| **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:52-53`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
+| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. The multi-team pipeline is Proposed (steps 2.2 and 7) |
+| **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
 | **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Decided 2026-11-29, not built:** the write gateway refuses a reference across teams unless both objects have the same root customer (step 5) |
 | **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |

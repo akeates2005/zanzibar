@@ -45,13 +45,14 @@ Postgres.
 - **Ask first:** pushing a workflow is outward-facing, so show Andrew the file before pushing it.
 - **Done when:** both jobs are green on GitHub, and D3, D6 and D7 in `DECISIONS.md` are updated with the result.
 
-### 2. Harden the app in place: 1 done, 2 done in the app, 3 and 4 Proposed (2026-11-15 production design, step 1)
+### 2. Harden the app in place: 1 done, 2 done for one team, 3 and 4 Proposed (2026-11-15 production design, step 1)
 
 Each of these is its own increment, ending green:
 1. **Start-up stops wiping: Done (2026-12-30).** `Poc:StartupMode=Preserve` keeps the data it finds, and `bootstrap-admin`
    creates the first administrator. Demo mode stays the default and still wipes. See `DECISIONS.md` D10.
-2. **The app stops writing the schema: Done in preserve mode (2026-12-30); the pipeline is Proposed.** Until it exists,
-   someone deploys the schema with `zed`. On a shared engine a write from the app would delete other teams' definitions: a
+2. **The app stops writing the schema: Done in preserve mode, with a safe deploy command for one schema (2026-12-30); the
+   multi-team pipeline is Proposed.** `deploy-schema` validates, compares, asks for approval of anything risky, and writes
+   (`README.md`, "Keeping data"). Running it from GitHub needs step 1. On a shared engine a write from the app would delete other teams' definitions: a
    schema write replaces the whole schema and refuses only where data exists (proven 2026-11-15 and 2026-11-17). The
    pipeline step: compile the per-team files, run `zed validate` on each
    team's `validation.yaml`, then one serialised write.
@@ -155,7 +156,7 @@ them at run time.
   It then runs an ownership check at full consistency with `MustMatch` preconditions, and applies the same-customer
   rule (step 5).
 - **Access Management**, split out as in step 6. The access model must reload when a schema is deployed: today it
-  loads once, at start-up (`StartupSequence.cs:47`, `PreserveStartup.cs`).
+  loads once, at start-up (`StartupSequence.cs:48`, `PreserveStartup.cs`).
 
 **SDK.** It keeps today's `IAuthorizer` and `IRelationshipStore` ports (`src/Poc.Application/Authorization/`), but
 implements them as clients of the service. It also generates typed permission constants from each team's own `.zed`
@@ -167,7 +168,7 @@ file.
 - `PermissionConstantsTests.cs:36-40` requires a C# class for every type in the schema, so it must be limited to this
   app's prefix plus the core types.
 - Moving `validation.yaml` into `authz/core/` changes the path of the PRD matrix file. Its content is unchanged.
-  `verify.sh:25` and `:34` must follow it, and Andrew must sign off (PRD rule 4).
+  `verify.sh:25` and `:36` must follow it, and Andrew must sign off (PRD rule 4).
 
 **Open:**
 - How the token issuer maps workload identity to `authz/client`.

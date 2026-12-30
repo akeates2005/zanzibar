@@ -5,7 +5,7 @@ namespace Poc.Infrastructure.SpiceDb;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registers the SpiceDB-backed <see cref="IAuthorizer"/>, <see cref="IRelationshipStore"/> and <see cref="ISchemaStore"/>.</summary>
+    /// <summary>Registers the SpiceDB-backed <see cref="IAuthorizer"/>, <see cref="IRelationshipStore"/>, <see cref="ISchemaStore"/> and <see cref="ISchemaWriter"/>.</summary>
     public static IServiceCollection AddSpiceDbAuthorization(this IServiceCollection services, SpiceDbOptions options)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthorizer, SpiceDbAuthorizer>();
         services.AddSingleton<IRelationshipStore, SpiceDbRelationshipStore>();
         services.AddSingleton<ISchemaStore, SpiceDbSchemaStore>();
+        services.AddSingleton<ISchemaWriter, SpiceDbSchemaStore>();
         return services;
     }
 }
