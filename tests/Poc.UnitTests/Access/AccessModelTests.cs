@@ -119,9 +119,9 @@ public sealed class AccessModelTests
 
     private sealed class FixedSchema(IReadOnlyList<ReflectedDefinition> definitions) : ISchemaStore
     {
-        public Task WriteAsync(string schemaText, CancellationToken ct) => throw new NotSupportedException();
-
         public Task<string?> ReadAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<ReflectedDefinition>> ReflectAsync(CancellationToken ct) => Task.FromResult(definitions);
     }

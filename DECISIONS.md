@@ -775,3 +775,39 @@ Specified and planned as the OpenSpec change `preserve-data-on-startup`, whose d
 
 **Not verified:** a SpiceDB with a durable datastore (the tests keep one memory engine running across API restarts), restoring
 real backups, several API instances on one file, and preserve mode in Docker (D3, D7).
+
+## Safe schema deploy command (2026-12-30; NEXT-STEPS 2.2)
+
+Specified and planned as the OpenSpec change `deploy-schema-safely`, whose design holds the alternatives considered.
+
+**Decided by Andrew**
+- One command for today's single schema file. Per-team directories, ownership files and the registry come later.
+- A risky change needs approval of that exact change, not a general override.
+
+**Observed on SpiceDB v1.57.1 and zed v1.2.1 (memory datastore)**
+- `zed schema write` accepts, without a warning, a schema that drops another team's empty type, drops a permission the
+  application checks, or lets wallet viewers spend. The last also passes all 88 assertions in `validation.yaml`.
+- `DiffSchema` answers for an engine with no schema, and names every difference tried, but not whether a changed rule gives
+  more or less access.
+- An addition alone can give access. With `manage = owner->assist` live and `assist` on only one of the owner types, adding
+  `assist` to the other turned a check from false to true. `zed validate --fail-on-warn` passed before and after.
+- zed refuses a validation file that holds both `schema` and `schemaFile`.
+
+**Decided here**
+- **A verb on `Poc.Api`,** `deploy-schema`, that reads only the SpiceDB settings. It needs no database and no start-up mode.
+- **Only additions are safe,** and an added name that a live arrow already follows is not. Everything else needs approval,
+  changed comments and unknown kinds of difference included.
+- **Validation and what the application uses cannot be overridden.** `zed` runs on a private copy of the bytes that are deployed.
+- **The code is a hash** of the address, the live schema and the file. It shows that someone saw the list; it is not a secret.
+- **`ISchemaWriter` is split from `ISchemaStore`,** so an architecture test can list everything able to write a schema.
+- **`authz/roles.validation.yaml` is new** and asserts that a wallet viewer cannot spend. `validation.yaml` holds the PRD's seed
+  and matrix, which the .NET tests read, so it is unchanged. `verify.sh` runs both.
+
+**Known limits**
+- Two deployments in the same moment can overwrite each other. The command that finishes first may report success.
+- Nothing stops someone with the preshared key from using `zed schema write`.
+- An expiry on a subject is reported as a change, but the list cannot show the expiry itself.
+- The running API reads its access model once, so it needs a restart after a change to types or relations.
+
+**Not verified:** a SpiceDB with a durable datastore or several nodes, a schema shared with a real second team, TLS to SpiceDB,
+and running the command from GitHub or in Docker (D3, D7).

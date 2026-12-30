@@ -31,7 +31,7 @@ public sealed class FailureTests(SpiceDbFixture fx)
     });
 
     public static TheoryData<string> Operations =>
-        new() { "check", "checkMany", "lookupResources", "lookupSubjects", "write", "read", "delete", "schemaWrite", "schemaRead" };
+        new() { "check", "checkMany", "lookupResources", "lookupSubjects", "write", "read", "delete", "schemaWrite", "schemaRead", "schemaCompare" };
 
     private static Task Run(string operation, SpiceDbConnection c)
     {
@@ -50,6 +50,7 @@ public sealed class FailureTests(SpiceDbFixture fx)
             "delete" => store.DeleteAsync(new RelationshipFilter(WalletSchema.Type, Wallet.Id), Ct),
             "schemaWrite" => schema.WriteAsync("definition user {}", Ct),
             "schemaRead" => schema.ReadAsync(Ct),
+            "schemaCompare" => schema.CompareAsync("definition user {}", Ct),
             _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null),
         };
     }
@@ -133,6 +134,7 @@ public sealed class FailureTests(SpiceDbFixture fx)
             "read" => store.ReadAsync(new RelationshipFilter(WalletSchema.Type), cts.Token),
             "delete" => store.DeleteAsync(new RelationshipFilter(WalletSchema.Type, Wallet.Id), cts.Token),
             "schemaWrite" => schema.WriteAsync("definition user {}", cts.Token),
+            "schemaCompare" => schema.CompareAsync("definition user {}", cts.Token),
             _ => schema.ReadAsync(cts.Token),
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);

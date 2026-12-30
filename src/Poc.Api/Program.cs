@@ -12,9 +12,11 @@ using Poc.Infrastructure;
 using OpenApi = Microsoft.OpenApi;
 using Poc.Infrastructure.SpiceDb;
 
-// A command, not the API: it reads the same configuration (its own options are not configuration, so they are left out) and exits.
+// Commands, not the API: each reads the same configuration (its own options are not configuration, so they are left out) and exits.
 if (args is [BootstrapCommand.Verb, ..])
     return await BootstrapCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+if (args is [DeploySchemaCommand.Verb, ..])
+    return await DeploySchemaCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;

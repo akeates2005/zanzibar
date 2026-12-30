@@ -141,6 +141,26 @@ public sealed class LayeringTests
         Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
     }
 
+    /// <summary>A schema write replaces the whole schema, other teams' types included, so only these may hold the writer.</summary>
+    [Fact]
+    public void Only_demo_startup_and_the_deploy_command_may_write_the_schema()
+    {
+        var writer = typeof(ISchemaWriter).FullName!;
+        var dependents = new[] { Domain, Application, Infrastructure }
+            .SelectMany(a => Types.InAssembly(a).That().HaveDependencyOn(writer).GetTypes())
+            .Select(t => t.FullName!)
+            .Where(n => !n.Contains('+') && !n.Contains('<') && n != writer)
+            .Order().ToList();
+        Assert.Equal(
+            [
+                "Poc.Infrastructure.Deployment.SchemaDeployer",
+                "Poc.Infrastructure.SpiceDb.ServiceCollectionExtensions", // only registers it
+                "Poc.Infrastructure.SpiceDb.SpiceDbSchemaStore",
+                "Poc.Infrastructure.Startup.StartupSequence",
+            ],
+            dependents);
+    }
+
     [Fact]
     public void The_read_side_of_access_management_can_only_read_tuples()
     {
