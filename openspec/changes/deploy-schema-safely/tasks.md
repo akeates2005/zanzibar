@@ -36,8 +36,8 @@ Follow the repository's rules for each group: mutation-check new behaviour, and 
 ## 6. Integration
 
 - [x] 6.1 Repeat the integration suite three times plus once under load, and verify that every run passes
-- [ ] 6.2 Run `./verify.sh`, commit, then run it on a clean clone, and verify that both report no failed stage and that any skipped stage is the known Docker one
-- [ ] 6.3 Check for leftover processes and ports with `bash .claude/hooks/session-status.sh`, and verify that it reports none
+- [x] 6.2 Run `./verify.sh`, commit, then run it on a clean clone, and verify that both report no failed stage and that any skipped stage is the known Docker one
+- [x] 6.3 Check for leftover processes and ports with `bash .claude/hooks/session-status.sh`, and verify that it reports none
 
 ## Workflow follow-up
 
