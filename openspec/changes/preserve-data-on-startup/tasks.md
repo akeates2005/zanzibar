@@ -45,8 +45,8 @@ Follow the repository's rules for each group: mutation-check new behaviour, and 
 
 - [x] 6.1 Repeat the integration suite three times plus once under load, and verify that every run passes
 - [x] 6.2 Update the status of items 2.1 and 2.2 in `NEXT-STEPS.md`, leaving the schema pipeline open, and verify that no Markdown file still says the API always wipes on start
-- [ ] 6.3 Run `./verify.sh`, commit, then run it on a clean clone, and verify that both report no failed or skipped stage
-- [ ] 6.4 Check for leftover processes and ports with `bash .claude/hooks/session-status.sh`, and verify that it reports none
+- [x] 6.3 Run `./verify.sh`, commit, then run it on a clean clone, and verify that both report no failed or skipped stage
+- [x] 6.4 Check for leftover processes and ports with `bash .claude/hooks/session-status.sh`, and verify that it reports none
 
 ## Workflow follow-up
 
