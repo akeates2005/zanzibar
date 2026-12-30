@@ -728,3 +728,14 @@ are in the session scratchpad and will be cleared; nothing was committed. The pl
 - **The runtime too:** the advisory also covers the .NET 10.0.15 runtime, which the package reference does not change.
   The installed runtime is now 10.0.16.
 - **Not verified:** whether the app reaches the vulnerable code.
+
+## OpenSpec added (2026-12-30)
+
+- **What:** `openspec init --tools claude --scope project` with CLI 2.5.0, following
+  [its install guide](https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/install.md). It created `openspec/` and
+  seven skills in `.agents/skills/`, which `.claude/skills/` links to.
+- **Skills in the repository, not machine-wide (Andrew):** cloud containers are temporary, so machine-wide skills would be
+  lost. After upgrading the CLI, run `openspec update` here and commit the result.
+- **The CLI is a separate install** on each machine or container: `npm install -g @fission-ai/openspec@latest`.
+- **Telemetry:** the CLI collects anonymous usage statistics by default. `OPENSPEC_TELEMETRY=0` turns it off.
+- **Not verified:** the links on a Windows checkout, and a change taken through the propose, apply and archive skills.
