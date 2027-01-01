@@ -47,6 +47,8 @@ public sealed class FaultInjectingSchemaStore(SpiceDbSchemaStore inner) : ISchem
     public Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct) =>
         _down ? throw NoAnswer("DiffSchema") : inner.CompareAsync(schemaText, ct);
 
+    public Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct) => inner.DependentsAsync(member, ct);
+
     private static AuthorizationUnavailableException NoAnswer(string operation) =>
         new(operation, "DeadlineExceeded: injected", new TimeoutException(), isTransient: true);
 }

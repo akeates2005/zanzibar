@@ -198,11 +198,12 @@ dotnet run --project src/Poc.Api
 If step 2 is interrupted, run the same command again. It refuses a system that already holds data.
 
 **Changing the schema.** Edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, never `authz/schema.zed`, and compile:
-`zed schema compile authz/root.zed --out authz/schema.zed`. Then run `deploy-schema` again with the new file. It needs `zed` on the PATH, and works in this order:
+`zed schema compile authz/root.zed --out authz/schema.zed`. Then run `deploy-schema` again with the new file. It needs `zed` on the
+PATH, and works in this order:
 
-1. It runs every `*validation.yaml` beside the schema or in a folder below it, and refuses a schema that fails one or that lacks something the
-   application uses. Nothing overrides these two refusals.
-2. It lists every difference from the live schema. New types, relations, permissions and caveats are safe and deploy
+1. It refuses a schema that its source files do not compile to, that fails a `*validation.yaml` in the folder, that breaks the rules
+   between teams (`ARCHITECTURE.md` 3.4), or that lacks something the application uses. Nothing overrides these refusals.
+2. It lists every difference from the live schema, with the other teams' permissions that each one changes. New types, relations, permissions and caveats are safe and deploy
    straight away, unless a rule already points at the new name.
 3. Anything else needs approval. The command writes nothing, prints a code and exits with 3. Read the list, then run the
    same command with `--approve <code>`. The code stops working if the file, the live schema or the SpiceDB address changes.

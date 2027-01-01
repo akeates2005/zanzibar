@@ -123,6 +123,8 @@ public sealed class AccessModelTests
 
         public Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<ReflectedDefinition>> ReflectAsync(CancellationToken ct) => Task.FromResult(definitions);
     }
 }

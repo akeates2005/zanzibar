@@ -11,6 +11,9 @@ public interface ISchemaStore
 
     /// <summary>What would change if <paramref name="schemaText"/> replaced the deployed schema. Writes nothing.</summary>
     Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct);
+
+    /// <summary>Every permission of the deployed schema that is computed from a relation or permission, directly or through others.</summary>
+    Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct);
 }
 
 /// <summary>

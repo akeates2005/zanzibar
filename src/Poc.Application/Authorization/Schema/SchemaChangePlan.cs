@@ -35,9 +35,13 @@ public sealed class SchemaChangePlan
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(differences);
         return new SchemaChangePlan(
-            differences.Select(d => new SchemaChange(d.Description, !IsSafe(d, liveText ?? ""))).ToList(),
+            differences.Select(d => new SchemaChange(Describe(d), !IsSafe(d, liveText ?? ""))).ToList(),
             SchemaRequirements.MissingFrom(AccessModel.FromSchema(Apply(live, differences))));
     }
+
+    private static string Describe(SchemaDifference difference) => difference.AffectsElsewhere.Count == 0
+        ? difference.Description
+        : $"{difference.Description}; outside its own types this changes {string.Join(", ", difference.AffectsElsewhere)}";
 
     private static bool IsSafe(SchemaDifference difference, string liveText) => difference.Kind switch
     {

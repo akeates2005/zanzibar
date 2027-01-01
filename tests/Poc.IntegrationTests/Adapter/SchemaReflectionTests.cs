@@ -34,6 +34,40 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
         Assert.Equal(Render(SchemaModel.Load().Definitions), Render(reflected));
     }
 
+    /// <summary>The deploy command decides what one team may do to another from this reader, so it must see what the engine sees.</summary>
+    [Fact]
+    public async Task The_deploy_commands_reader_sees_the_same_definitions_as_the_engine()
+    {
+        const string Unusual = """
+
+            caveat shipping/on_weekdays(weekday int, note string) {
+                weekday < 6 && note != "} definition not/real {}"
+            }
+
+            /** definition not/real {} */
+            definition shipping/parcel {
+                relation parent: customer | shipping/parcel // relation not_real: user
+                relation handler: user:* | user with shipping/on_weekdays | group#member
+                relation payer: commerce/wallet | commerce/wallet#spend
+                permission admin = (parent->admin & handler) - nil
+                permission view = parent.any(view) + payer.all(spend) + admin
+                permission manage_access = admin
+            }
+            """;
+        await using var host = await NativeSpiceDbHost.StartAsync();
+        using var connection = SpiceDbFixture.NewConnection(host);
+        var store = new SpiceDbSchemaStore(connection);
+        await store.WriteAsync(SpiceDbFixture.SchemaText + Unusual, Ct);
+
+        foreach (var text in new[] { SpiceDbFixture.SchemaText + Unusual, (await store.ReadAsync(Ct))! })
+        {
+            var read = Application.Authorization.Schema.SchemaText.Parse(text);
+            Assert.Equal(Render(await store.ReflectAsync(Ct)),
+                Render(read.Definitions.Select(d => new ReflectedDefinition(d.Name, d.Relations, d.Permissions.Select(p => p.Name).ToList()))));
+            Assert.Equal(["shipping/on_weekdays"], read.Caveats);
+        }
+    }
+
     [Fact]
     public async Task The_model_derived_from_the_engine_is_the_agreed_table_of_resource_types_and_roles()
     {

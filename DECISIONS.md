@@ -953,3 +953,40 @@ Andrew agreed the split and moving the PRD's matrix file (PRD rule 4) on 2027-01
 - **Shown able to fail:** a hand-edited or stale `schema.zed`, a team file that is not imported, a broken team rule, team folders
   skipped by `deploy-schema`, and a loose `schemaFile` check. With a trial `logistics/route` team added, every unit and
   integration test passed.
+
+## Platform service: who calls it, how it runs, and its cache (2027-01-01; zanzibar-n1k.5, n1k.6, n1k.7)
+
+Andrew chose, on cards:
+- **Callers are recognised by the client id in the sign-in token.** Each program signs in to the token issuer as itself, and its
+  client id must be listed in its team's `team.yaml`. Kubernetes service accounts and client certificates were the alternatives.
+- **One central service, run as several copies.** Targets: 99.95% uptime, and 95% of checks under 20 ms. Both figures are proposals,
+  not measurements. When the service is down, checks are refused.
+- **What a program may read is remembered for 5 seconds.** A program that is cut off can read for about that much longer. Writes are
+  always checked fresh.
+
+## Rules between teams in the deploy command (2027-01-01; zanzibar-n1k.3)
+
+`deploy-schema` now runs the eight checks of the multi-team design, in this order: the schema is what its sources compile to;
+validation files; names; the contract for a team's type; what a rule may reach; differences from the live schema; other teams'
+permissions affected; one write of the whole schema.
+
+- **A reader of our own finds the arrows** (`SchemaText`). The design named the engine's `DependentRelations` for this. It follows
+  a permission [all the way down](https://github.com/authzed/api/blob/main/authzed/api/v1/schema_service.proto), so it cannot tell a
+  rule that uses `customer#admin` from one that uses what `admin` is made of. Text the reader does not understand is refused, and a
+  test on a real engine shows that it reads the same definitions as the engine reflects.
+- **The whole folder is needed.** A schema file on its own could skip the rules by leaving out the files that state them.
+- **Every type a team declares must meet the contract,** not only those that look like resource types. Otherwise a misspelt `view`
+  would quietly take a type out of Access Management.
+- **A wildcard on a team's role is refused,** where it used to need approval: Access Management could not list or remove it. On the
+  platform's own types it still needs approval.
+- **A change that affects another team needs approval and names the permissions.** It is not refused outright: the other team may have
+  agreed to it. Losing an exported permission that another team still uses is refused.
+- **Writes are still not locked.** The engine offers no lock or precondition for a schema write
+  ([API](https://github.com/authzed/api/blob/main/authzed/api/v1/schema_service.proto)). The command reads the live schema again just
+  before and after. Whatever runs it must run one deployment at a time.
+- **New package:** YamlDotNet 18.1.2, to read `team.yaml` and `contract.yaml`. An unknown or repeated key is refused. NuGet's audit in
+  `verify.sh` covers it.
+- **In `verify.sh`:** a new stage runs the command with `--check` against a scratch engine.
+- **Shown able to fail:** 25 deliberate breaks of the rules, the folder reader and the deployer each failed a test.
+
+**Not built:** a pipeline that deploys on merge. There is no shared engine to deploy to.

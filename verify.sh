@@ -94,6 +94,13 @@ stage ".NET: build (nullable on, warnings are errors)"
 dotnet build Poc.sln -c Release --nologo -v quiet || fail "dotnet build"
 pass "dotnet build (Release, warnings as errors)"
 
+stage "Schema: the rules between teams (deploy-schema --check)"
+# The same command that deploys, against the SpiceDB started above: the names, the contract for a team's type, and what one
+# team's rules may reach in another's. It has no production schema to compare with here.
+Poc__SpiceDb__Endpoint="http://localhost:$SMOKE_PORT" Poc__SpiceDb__PresharedKey="$SMOKE_KEY" Poc__SpiceDb__AllowInsecureTransport=true \
+  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll deploy-schema --schema "$PWD/authz/schema.zed" --check || fail "deploy-schema --check"
+pass "deploy-schema --check: the schema keeps the rules between teams"
+
 # Runs one test project and fails if it ran no tests (a misconfigured project must not pass).
 run_tests() { # <label> <project>
   local out; out="$(mktemp)"

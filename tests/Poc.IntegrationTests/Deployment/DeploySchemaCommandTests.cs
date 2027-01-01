@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Poc.Api.Hosting;
 using Poc.Application.Authorization;
+using Poc.Application.Authorization.Schema;
 using Poc.Infrastructure.SpiceDb;
 using Poc.IntegrationTests.Api;
 using Poc.IntegrationTests.Fixtures;
@@ -39,8 +40,6 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         _host = await NativeSpiceDbHost.StartAsync();
         _connection = SpiceDbFixture.NewConnection(_host);
         _schema = new SpiceDbSchemaStore(_connection);
-        // Asserts nothing about roles, so a test can deploy a schema that the real validation files would refuse.
-        await File.WriteAllTextAsync(Path.Combine(_files, "validation.yaml"), "schemaFile: schema.zed\nrelationships: \"\"\n");
     }
 
     public async Task DisposeAsync()
@@ -91,9 +90,13 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         return result;
     }
 
+    /// <summary>
+    /// Deploys the schema from a folder made of its parts. Unless a test copies the real ones, the validation files there assert
+    /// nothing about roles, so that a schema the real ones would refuse can be deployed.
+    /// </summary>
     private async Task<CommandResult> DeployAsync(string schema, string? code = null, bool check = false, Action<FaultInjectingSchemaStore>? faults = null)
     {
-        await File.WriteAllTextAsync(SchemaPath, schema);
+        await SchemaFolderFiles.WriteAsync(_files, schema);
         var result = await RunAsync(["--schema", SchemaPath, .. code is null ? Array.Empty<string>() : ["--approve", code], .. check ? ["--check"] : Array.Empty<string>()], faults);
         Assert.Contains(_host.Endpoint, result.Output, StringComparison.Ordinal);
         return result;
@@ -118,10 +121,9 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     [Fact]
     public async Task The_first_deployment_needs_no_approval_and_a_second_has_nothing_to_do()
     {
-        File.Delete(Path.Combine(_files, "validation.yaml"));
-        ShippedSchemaFiles.CopyAllTo(_files);
+        SchemaFolderFiles.CopyAllTo(_files);
 
-        Succeeded(await DeployAsync(Current));
+        Succeeded(await RunAsync(["--schema", SchemaPath])); // the files that ship, as they are
         await AssertLiveIsAsync(Current);
 
         FaultInjectingSchemaStore? store = null;
@@ -166,8 +168,18 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     public async Task Letting_everyone_hold_a_role_needs_approval()
     {
         await _schema.WriteAsync(Current, Ct);
-        var refused = await UnchangedAsync(3, () => DeployAsync(Edit("relation spender: user", "relation spender: user:* | user")));
-        Assert.Contains("[needs approval] 'user:*' may now hold relation 'spender'", refused.Output, StringComparison.Ordinal);
+        var refused = await UnchangedAsync(3, () => DeployAsync(Edit("relation support: user", "relation support: user:* | user")));
+        Assert.Contains("[needs approval] 'user:*' may now hold relation 'support' on 'platform'", refused.Output, StringComparison.Ordinal);
+        Assert.Contains("commerce/domain#support_view", refused.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("customer#support_view", refused.Output, StringComparison.Ordinal); // the platform's own type
+    }
+
+    [Fact]
+    public async Task Letting_everyone_hold_a_role_on_a_teams_type_is_refused_outright()
+    {
+        await _schema.WriteAsync(Current, Ct);
+        var refused = await UnchangedAsync(1, () => DeployAsync(Edit("relation spender: user", "relation spender: user:* | user")));
+        Assert.Contains("'commerce/wallet#spender' is held by people", refused.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -184,7 +196,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         await _schema.WriteAsync(Current, Ct);
         var code = CodeIn(await DeployAsync(Widened));
 
-        var edited = await UnchangedAsync(3, () => DeployAsync(Widened + "\n", code));
+        var edited = await UnchangedAsync(3, () => DeployAsync(Widened.Replace(Spend, AuditPermission, StringComparison.Ordinal), code));
         Assert.NotEqual(code, CodeIn(edited));
         await UnchangedAsync(3, () => DeployAsync(Edit(Spend, AuditPermission), code));
     }
@@ -206,7 +218,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     public async Task A_code_for_another_address_is_refused()
     {
         await _schema.WriteAsync(Current, Ct);
-        await File.WriteAllTextAsync(SchemaPath, Widened);
+        await SchemaFolderFiles.WriteAsync(_files, Widened);
         // The same engine under another name, so the address is the only thing that differs.
         var elsewhere = await RunAsync(["--schema", SchemaPath], configure: s => s["Poc:SpiceDb:Endpoint"] = _host.Endpoint.Replace("127.0.0.1", "localhost", StringComparison.Ordinal));
 
@@ -219,7 +231,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     public async Task A_failing_assertion_is_refused_and_shown()
     {
         await _schema.WriteAsync(Current, Ct);
-        ShippedSchemaFiles.CopyTo(_files, ShippedSchemaFiles.CommerceRules);
+        SchemaFolderFiles.CopyTo(_files, SchemaFolderFiles.CommerceRules);
 
         var refused = await UnchangedAsync(1, () => DeployAsync(Widened));
 
@@ -232,7 +244,8 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         await _schema.WriteAsync(Current, Ct);
         var candidate = Edit("permission top_up = admin\n", "");
         var live = await _schema.ReadAsync(Ct);
-        var code = Application.Authorization.Schema.SchemaApproval.CodeFor(_host.Endpoint, live, System.Text.Encoding.UTF8.GetBytes(candidate));
+        await SchemaFolderFiles.WriteAsync(_files, candidate);
+        var code = SchemaApproval.CodeFor(_host.Endpoint, live, await File.ReadAllBytesAsync(SchemaPath));
 
         foreach (var given in new[] { null, code })
         {
@@ -254,6 +267,88 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         Assert.Contains("SpiceDB refused the schema", refused.Error, StringComparison.Ordinal);
         Assert.Contains("shipping/parcel", refused.Error, StringComparison.Ordinal);
         Assert.Single(await tuples.ReadAsync(new RelationshipFilter("shipping/parcel"), Ct));
+    }
+
+    // ---- Between teams --------------------------------------------------------------------------------------------
+
+    /// <summary>A second team whose rule follows an arrow into commerce.</summary>
+    private const string PaidParcel = """
+
+        definition shipping/parcel {
+            relation parent: customer
+            relation payer: commerce/wallet
+            relation handler: user | group#member
+
+            permission admin = parent->admin
+            permission view = handler + admin + payer->spend
+            permission manage_access = admin
+        }
+
+        """;
+
+    private async Task ExportSpendAsync()
+    {
+        await SchemaFolderFiles.WriteAsync(_files, Current + PaidParcel);
+        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "commerce", "team.yaml"), "prefix: commerce\nexports:\n  commerce/wallet: [spend]\n");
+    }
+
+    [Fact]
+    public async Task A_rule_that_reaches_into_another_team_is_refused_until_that_team_exports_it()
+    {
+        await _schema.WriteAsync(Current, Ct);
+
+        var refused = await UnchangedAsync(1, () => DeployAsync(Current + PaidParcel));
+        Assert.Contains("'shipping/parcel#view' depends on 'spend' of 'commerce/wallet', which team 'commerce' does not export.", refused.Error, StringComparison.Ordinal);
+
+        await ExportSpendAsync();
+        Succeeded(await DeployAsync(Current + PaidParcel));
+        await AssertLiveIsAsync(Current + PaidParcel);
+    }
+
+    [Fact]
+    public async Task A_change_that_reaches_another_teams_permissions_names_them_and_needs_approval()
+    {
+        await _schema.WriteAsync(Current + PaidParcel, Ct);
+        await ExportSpendAsync();
+
+        var refused = await UnchangedAsync(3, () => DeployAsync(Widened + PaidParcel));
+        Assert.Contains(
+            "[needs approval] changed rule of permission 'spend' on 'commerce/wallet'; outside its own types this changes shipping/parcel#view",
+            refused.Output, StringComparison.Ordinal);
+
+        // The same through a role that `spend` is computed from, two steps away.
+        var role = await UnchangedAsync(3, () => DeployAsync(Edit("relation spender: user | group#member", "relation spender: user") + PaidParcel));
+        Assert.Contains("hold relation 'spender' on 'commerce/wallet'; outside its own types this changes shipping/parcel#view", role.Output, StringComparison.Ordinal);
+
+        // A change that reaches nobody else says so by naming nobody.
+        var own = await UnchangedAsync(3, () => DeployAsync(Edit("permission top_up = admin", "permission top_up = spend") + PaidParcel));
+        Assert.Contains("changed rule of permission 'top_up' on 'commerce/wallet'", own.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("outside its own types", own.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_removed_type_names_the_other_teams_permissions_that_were_computed_from_it()
+    {
+        const string Purse = "\ndefinition billing/purse {\n    relation parent: customer\n    relation payer: user\n    permission spend = payer\n}\n";
+        await _schema.WriteAsync(Current + Purse + PaidParcel.Replace("commerce/wallet", "billing/purse", StringComparison.Ordinal), Ct);
+
+        var refused = await UnchangedAsync(3, () => DeployAsync(Current));
+
+        Assert.Contains("removed type 'billing/purse'; outside its own types this changes shipping/parcel#view", refused.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_permission_another_team_depends_on_cannot_be_renamed_away_even_with_a_code()
+    {
+        // Observed 2026-11-29: the engine accepts this and silently takes the parcel's viewers away.
+        await _schema.WriteAsync(Current + PaidParcel, Ct);
+        await ExportSpendAsync();
+        var renamed = (Current + "\n").Replace("permission spend = spender + admin", "permission pay_out = spender + admin", StringComparison.Ordinal)
+            .Replace("viewer + spend +", "viewer + pay_out +", StringComparison.Ordinal).Replace("create_subscription = spend", "create_subscription = pay_out", StringComparison.Ordinal);
+
+        var refused = await UnchangedAsync(1, () => DeployAsync(renamed + PaidParcel, "0123456789abcdef"));
+
+        Assert.Contains("failed validation", refused.Error, StringComparison.Ordinal);
     }
 
     // ---- Things that go wrong during a run ------------------------------------------------------------------------
@@ -342,7 +437,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     {
         Assert.Equal(1, (await RunAsync(["--schema", Path.Combine(_files, "absent.zed")])).ExitCode);
 
-        await File.WriteAllTextAsync(SchemaPath, Current);
+        await SchemaFolderFiles.WriteAsync(_files, Current);
         var down = await RunAsync(["--schema", SchemaPath], configure: s => s["Poc:SpiceDb:Endpoint"] = $"http://127.0.0.1:{NativeSpiceDbHost.FreePort()}");
         Assert.Equal(1, down.ExitCode);
         Assert.Contains("SpiceDB could not complete the request", down.Error, StringComparison.Ordinal);

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 namespace Poc.Infrastructure.Deployment;
 
@@ -14,45 +15,44 @@ public sealed class SchemaRefusedException : Exception
 }
 
 /// <summary>
-/// Runs <c>zed validate --fail-on-warn</c> on a schema and on every <c>*validation.yaml</c> beside it or in a folder below it,
-/// where each team keeps its own. It works on a private copy made from the bytes that will be deployed, so an edit to the
-/// files during the run cannot slip past the checks.
+/// What only the <c>zed</c> tool can check: that the schema is what its source files compile to, and that <c>zed validate
+/// --fail-on-warn</c> passes on it and on every team's validation file. It works on a private copy of the folder as it was read,
+/// so an edit to the files during the run cannot slip past the checks.
 /// </summary>
 public sealed class ZedSchemaValidator(string executable = "zed", TimeSpan? timeout = null, string? workRoot = null)
 {
+    private const string CompiledFile = ".compiled.zed";
+
     private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromMinutes(1);
 
     /// <exception cref="SchemaRefusedException">Validation failed or could not be carried out; the message says why.</exception>
-    public async Task ValidateAsync(string schemaPath, byte[] schema, CancellationToken ct)
+    public async Task ValidateAsync(SchemaFolder folder, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrEmpty(schemaPath);
-        ArgumentNullException.ThrowIfNull(schema);
-        var directory = Path.GetDirectoryName(Path.GetFullPath(schemaPath))!;
-        var schemaName = Path.GetFileName(schemaPath);
-
-        // Relative to the schema's folder, and laid out the same way in the copy, so each schemaFile line still resolves.
-        var files = Directory.GetFiles(directory, "*validation.yaml", SearchOption.AllDirectories)
-            .Select(f => Path.GetRelativePath(directory, f)).Order(StringComparer.Ordinal).ToList();
-        if (files.Count == 0)
-            throw new SchemaRefusedException($"There is no validation file beside '{schemaPath}' or in a folder below it. Add one whose name ends in validation.yaml.");
-
+        ArgumentNullException.ThrowIfNull(folder);
         var work = Directory.CreateDirectory(Path.Combine(workRoot ?? Path.GetTempPath(), "poc-schema-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            await File.WriteAllBytesAsync(Path.Combine(work, schemaName), schema, ct).ConfigureAwait(false);
-            foreach (var file in files)
+            foreach (var (name, content) in folder.Files)
             {
-                var text = await File.ReadAllTextAsync(Path.Combine(directory, file), ct).ConfigureAwait(false);
-                var expected = Path.GetRelativePath(Path.GetDirectoryName(Path.Combine(work, file))!, Path.Combine(work, schemaName)).Replace('\\', '/');
-                if (!Tests(text, expected))
-                    throw new SchemaRefusedException($"Validation file '{file}' does not test '{schemaName}'. It needs the line 'schemaFile: {expected}'.");
-                var copy = Path.Combine(work, file);
+                var copy = Path.Combine(work, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                await File.WriteAllTextAsync(copy, text, ct).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(copy, content, ct).ConfigureAwait(false);
             }
 
-            foreach (var name in files.Prepend(schemaName))
-                await RunAsync(work, name, ct).ConfigureAwait(false);
+            foreach (var file in folder.ValidationFiles)
+            {
+                var expected = string.Concat(Enumerable.Repeat("../", file.Count(c => c == '/'))) + folder.SchemaName;
+                if (!Tests(Encoding.UTF8.GetString(folder.Files[file]), expected))
+                    throw new SchemaRefusedException($"Validation file '{file}' does not test '{folder.SchemaName}'. It needs the line 'schemaFile: {expected}'.");
+            }
+
+            await RunAsync(work, SchemaFolder.RootFile, ["schema", "compile", SchemaFolder.RootFile, "--out", CompiledFile], ct).ConfigureAwait(false);
+            var compiled = await File.ReadAllBytesAsync(Path.Combine(work, CompiledFile), ct).ConfigureAwait(false);
+            if (!folder.Schema.AsSpan().SequenceEqual(compiled))
+                throw new SchemaRefusedException($"'{folder.SchemaName}' is not what '{SchemaFolder.RootFile}' compiles to. Compile it again: zed schema compile {SchemaFolder.RootFile} --out {folder.SchemaName}");
+
+            foreach (var name in folder.ValidationFiles.Prepend(folder.SchemaName))
+                await RunAsync(work, name, ["validate", "--fail-on-warn", name], ct).ConfigureAwait(false);
         }
         finally
         {
@@ -64,10 +64,10 @@ public sealed class ZedSchemaValidator(string executable = "zed", TimeSpan? time
     private static bool Tests(string yaml, string schemaFile) =>
         yaml.Split('\n').Any(l => l.StartsWith("schemaFile:", StringComparison.Ordinal) && l["schemaFile:".Length..].Trim().Trim('"', '\'') == schemaFile);
 
-    private async Task RunAsync(string work, string name, CancellationToken ct)
+    private async Task RunAsync(string work, string name, IReadOnlyList<string> arguments, CancellationToken ct)
     {
         var info = new ProcessStartInfo(executable) { WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in new[] { "validate", "--fail-on-warn", name }) info.ArgumentList.Add(argument);
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
 
         using var process = Start(info);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);

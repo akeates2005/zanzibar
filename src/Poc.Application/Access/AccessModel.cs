@@ -87,7 +87,8 @@ public sealed class AccessModel
     private static bool IsRole(ReflectedRelation relation) =>
         relation.AllowedSubjects.Count > 0 && relation.AllowedSubjects.All(IsPerson);
 
-    private static bool IsPerson(AllowedSubject subject) =>
+    /// <summary>Whether the subject is how a person holds a role: <c>user</c> or <c>group#member</c>, unconditionally.</summary>
+    public static bool IsPerson(AllowedSubject subject) =>
         subject is { IsWildcard: false, Caveat: null }
         && (subject is { Type: UserSchema.Type, Relation: null } || subject is { Type: GroupSchema.Type, Relation: GroupSchema.Relations.Member });
 }

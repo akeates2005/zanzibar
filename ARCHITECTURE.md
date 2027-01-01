@@ -376,8 +376,13 @@ To plug into the shared layer, a team type must:
 5. Have every role accept only `user | group#member`.
 6. Write its `parent` tuple when an object is created and delete its tuples when it is deleted.
 
-Items 1 to 3 and 5 decide whether the type is recognised. Item 4 is a convention that a schema-pipeline lint could
-enforce (Proposed).
+`deploy-schema` refuses a schema that breaks items 1, 2, 3 or 5 (`src/Poc.Application/Authorization/Schema/TeamSchemaRules.cs`).
+Items 4 and 6 are conventions.
+
+**Building on another type.** A rule may follow an arrow into a shared type only to a permission listed in
+`authz/core/contract.yaml`, and into another team's type only to one listed under `exports` in that team's `team.yaml`. What a team
+does not export it may change freely. When it changes something another team's rule depends on, `deploy-schema` names that team's
+permissions and asks for approval.
 
 ### 3.5 What is not yet safe for several teams
 
@@ -385,7 +390,7 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 
 | Gap | Why it matters | Status |
 |---|---|---|
-| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. The multi-team pipeline is Proposed (steps 2.2 and 7) |
+| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. **Rules between teams built 2027-01-01** (`zanzibar-n1k.3`). No pipeline runs it yet, because there is no shared engine to deploy to |
 | **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
 | **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Rules built 2027-01-01 (`StructuralRules.cs`), not enforced, because the write gateway is not built:** it refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
 | **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
