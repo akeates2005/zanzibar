@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "zanzibar",
+  "project_id": "b33eadb6-b534-4749-818e-d8558a105878"
+}
