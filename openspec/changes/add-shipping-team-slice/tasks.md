@@ -34,7 +34,7 @@ Follow the repository's rules for each group: mutation-check new behaviour, and 
 
 - [x] 6.1 Document how to run both services in `README.md`, and verify by running the documented commands as written
 - [x] 6.2 Record in `DECISIONS.md` the decisions, known limits, and every place a real team would have been stuck or had to copy platform code, and update `NEXT-STEPS.md` steps 6 and 7
-- [ ] 6.3 Repeat the integration suite three times plus once under load, run `./verify.sh`, commit, run it on a clean clone, and verify no leftover processes or ports
+- [x] 6.3 Repeat the integration suite three times plus once under load, run `./verify.sh`, commit, run it on a clean clone, and verify no leftover processes or ports
 
 ## Workflow follow-up
 
