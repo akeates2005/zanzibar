@@ -857,9 +857,12 @@ The plan and reasoning are in `openspec/changes/add-shipping-team-slice/design.m
 - Deploying `authz/schema.zed` alone onto an engine that holds parcels is refused; with none it silently removes the type.
 
 **Timing failures in the tests**
-- With the new tests and one test per CPU thread (12), the integration suite failed now and then with `DeadlineExceeded` on an
-  engine call. The integration project now runs at `0.66x` threads (`xunit.runner.json`). Six capped runs passed, against two
-  failures in six uncapped runs. That is a small sample. Three more capped runs in a row and three suites at once passed.
+- **Open:** the integration suite sometimes fails with `DeadlineExceeded` on an engine call while a test host starts. It was
+  seen in 3 of 10 full runs with one test per CPU thread (12), and in 2 of about 26 after capping the project at `0.66x`
+  threads (`xunit.runner.json`), one of them the clean-clone run. The cap is kept but does not fix it.
+- In the one failure examined, the failed call was not in SpiceDB's request log, whose other requests all succeeded. That
+  points to a stall in the test process. The cause of the stall is not known.
+- The symptom did not appear in five runs of `main`, which is too few to say this change introduced it.
 - `An_engine_that_never_answers_hits_the_deadline_and_throws` overran its time limit once in five runs of `main` without this
   change, so it was flaky before.
 - `The_platform_lists_every_customer_to_its_admin_and_to_support` failed once during this work. The message was not kept, and
