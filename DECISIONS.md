@@ -845,3 +845,19 @@ from a clean checkout, waits for `/health` and runs the Playwright journeys agai
 - `actionlint` 1.7.12 accepts the workflow.
 
 **Not verified:** the workflow on GitHub itself, so D3, D6 and D7 stay open until both jobs are green there.
+
+## Cross-customer reference reproduced in the repository (2027-01-01; NEXT-STEPS step 5)
+
+`spikes/cross-customer-reference/` rebuilds the 2026-11-17 finding, whose original script was never committed.
+
+**Observed on SpiceDB v1.57.1 (memory datastore) and zed v1.2.1**
+- The engine accepts `shipping/parcel:p#payer@billing/wallet:w` when the parcel belongs to customer `c2` and the wallet to `c1`.
+  `c1`'s administrator could not view the parcel before that write and can after it, under full consistency.
+- **Wider than recorded before:** anyone with `spend` on the wallet sees the parcel, not only the customer's administrator.
+- A parcel with no payer, or paid by its own customer, is not visible to `c1`.
+- With `payer->spend` removed from the schema, both the `zed validate` half and the live half fail, each on its own.
+
+**Decided here:** it is not a `verify.sh` stage. It shows a problem in types this app does not have, and will keep reproducing
+after the fix, because it writes straight to the engine. The write gateway's own tests must prove the refusal.
+
+**Not verified:** the fix, which is not built (step 5), and the same case on a durable datastore.

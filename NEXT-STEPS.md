@@ -91,9 +91,8 @@ administrator through `payer->spend`. SpiceDB does not prevent this; each team's
   written in its subtree. Either refuse such moves or re-check the subtree.
 - References to objects with no root customer (platform-level) need a rule of their own.
 
-**Reproduction:** the test is not in the repository. Its 2026-11-17 rebuild is a temporary scratchpad script that will
-be cleared, and the original commands are in the 2026-11-15 session transcript. Commit a reproduction under `spikes/`
-as part of this item.
+**Reproduction: Done (2027-01-01).** `spikes/cross-customer-reference/run.sh` shows the problem with `zed validate` and on a
+live engine.
 
 ### 6. Later phases (production design, steps 2-4): Proposed outline
 
