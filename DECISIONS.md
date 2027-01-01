@@ -814,7 +814,7 @@ and running the command from GitHub or in Docker (D3, D7).
 
 ## Second team slice: shipping and parcels (2027-01-01; NEXT-STEPS 6, first part of 7)
 
-The plan and reasoning are in `openspec/changes/add-shipping-team-slice/design.md`.
+The plan and reasoning are in `openspec/changes/archive/2027-01-01-add-shipping-team-slice/design.md`.
 
 **Andrew's choices**
 - A parcel's parent is a customer only, so there are no cross-team references.
