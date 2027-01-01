@@ -65,10 +65,9 @@ Stop with `Ctrl-C` in each terminal and `scripts/spicedb-local.sh stop`.
 docker compose up --build        # then open http://localhost:5080
 ```
 
-With it running and healthy, `npm run e2e:compose` (in `web/`) runs the browser journeys against it. They reset its data. The
-images ran and the journeys passed on 2027-01-01 in a cloud container, with one workaround for that network's certificates
-(`DECISIONS.md`, "CI on GitHub Actions"). The CI workflow does the same from a clean checkout, but **it has not run on GitHub
-yet**. If `docker compose up` misbehaves, compare it with `npm run e2e:published`, which runs the same publish output natively.
+With it running and healthy, `npm run e2e:compose` (in `web/`) runs the browser journeys against it. They reset its data. CI
+does the same from a clean checkout on every push (`.github/workflows/ci.yml`). If `docker compose up` misbehaves, compare it
+with `npm run e2e:published`, which runs the same publish output natively.
 
 In Compose the app is on **:5080** (the API serves the client), not :5173.
 

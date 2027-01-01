@@ -204,9 +204,8 @@ instead of rebuilding. `bootstrap-admin` gives an empty system its first adminis
 ### 1.9 Deployment
 
 - Locally: four processes (SpiceDB, issuer, API, Vite); see `README.md`.
-- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). **Not verified:** Compose
-  has run once, with a certificate workaround, but not from a clean clone (D3, D7), so phases 5 and 6 are complete except
-  D3/D7, not accepted.
+- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). CI builds and runs it from
+  a clean checkout on every push, and runs the browser journeys against it (D3, D6, D7).
 
 ---
 
@@ -432,7 +431,6 @@ flowchart TB
 
 **Not verified:**
 
-- **Docker Compose from a clean clone** (D3, D7). It has run once, with a certificate workaround.
 - No browser test opens the Access page for another team's type, or for an id that contains `/`, `|`, `+` or `=`.
 - Behaviour on Postgres or CockroachDB. Note that CockroachDB's docs say `fully_consistent` does not guarantee
   read-after-write there (as recorded in `NEXT-STEPS.md`).
