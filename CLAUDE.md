@@ -29,7 +29,7 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 
 - **Accepted:** the PRD's exit criterion passed as written inside `./verify.sh`.
 - **Complete except Dn:** built and green, but a criterion is unmet or unverified. Phases 5 and 6 are in this state
-  (D3, D7: Docker has never run). Never call the project or a phase "complete" while a D-item it touches is open.
+  (D3, D7: Compose has not run from a clean clone; CI will prove it). Never call the project or a phase "complete" while a D-item it touches is open.
 - Every report states what was **not** verified next to what was.
 
 ## Claims
@@ -58,7 +58,8 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 - SDK: no `global.json`, so the newest installed SDK builds the project. A newer SDK brings newer analyzers, which have
   broken the build on an unchanged target before (SDK 10 with net9, CA1873). The SessionStart hook warns when the SDK
   is newer than the target.
-- Web (in `web/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api`, `npx playwright test`.
+- Web (in `web/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api`, `npx playwright test`. Against a
+  running Compose stack: `npm run e2e:compose`, which resets its data.
 - Ports: API 5080, issuer 5090, Vite 5173, SpiceDB 50051; verify uses 50061/9091 and e2e uses 9092.
 
 ## Hard rules (each cost real time; LESSONS.md section 5)

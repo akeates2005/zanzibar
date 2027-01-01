@@ -1,7 +1,7 @@
 # The whole proof of concept:  docker compose up --build   then open http://localhost:5080
 #
-# NOTE: this file and the Dockerfiles have not been run. Docker was unavailable when Phase 6 was written (DECISIONS.md
-# D2/D3). The API's runtime configuration below is exercised natively by `npm run e2e:published` in web/ (the published API,
+# CI runs this file on every push and then the browser journeys against it (.github/workflows/ci.yml; DECISIONS.md D3, D6, D7).
+# The API's runtime configuration below is also exercised natively by `npm run e2e:published` in web/ (the published API,
 # serving the built client, against a separate issuer and SpiceDB, with the issuer reached by a different name than the one
 # in its tokens), and the schema, tuples and matrix are proven by `zed validate`.
 #

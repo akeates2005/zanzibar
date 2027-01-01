@@ -2,9 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 /**
  * End-to-end journeys against the whole system running natively: SpiceDB, the stub issuer, the API and the built client.
- * Docker is not available in the development environment (DECISIONS.md D2/D3), so this stands in for "Playwright against
- * Compose"; the journeys themselves are identical. Playwright starts and stops every process, and never reuses one that is
- * already running, so a journey can never be run against somebody's half-used data.
+ * Playwright starts and stops every process, and never reuses one that is already running, so a journey can never be run
+ * against somebody's half-used data. The exception is `compose` mode, below.
  */
 const SPICEDB_KEY = 'e2e-only-spicedb-key'; // test-only; never a real credential
 const API = 'http://127.0.0.1:5080';
@@ -16,8 +15,11 @@ const ISSUER = 'http://127.0.0.1:5090';
  * the built client in wwwroot, serving everything on 5080 with every setting from the environment, and the issuer is reached
  * by a different name (127.0.0.1) than the one its tokens carry (localhost), exactly as the API container will reach it as
  * http://issuer:5090 while tokens name http://localhost:5090.
+ * `compose`: the same journeys against `docker compose up`, which must already be running and healthy. Playwright starts
+ * nothing. Every journey resets the data of whatever answers on 5080. CI runs this (.github/workflows/ci.yml).
  */
 const published = process.env.E2E_MODE === 'published';
+const compose = process.env.E2E_MODE === 'compose';
 
 export default defineConfig({
   testDir: './e2e',
@@ -29,12 +31,12 @@ export default defineConfig({
   forbidOnly: true,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: published ? 'http://localhost:5080' : 'http://localhost:5173',
+    baseURL: published || compose ?'http://localhost:5080' : 'http://localhost:5173',
     channel: 'chrome', // the installed Google Chrome; no browser download needed
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  webServer: [
+  webServer: compose ? [] : [
     {
       command: `spicedb serve --datastore-engine=memory --grpc-addr=127.0.0.1:50051 --metrics-addr=127.0.0.1:9092 --telemetry-endpoint= --skip-release-check=true --log-level=warn`,
       env: { SPICEDB_GRPC_PRESHARED_KEY: SPICEDB_KEY },

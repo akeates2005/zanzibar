@@ -63,7 +63,7 @@ if command -v docker >/dev/null 2>&1; then
   docker compose config -q || fail "docker-compose.yml"
   pass "docker compose config"
 else
-  skip "compose" "docker not installed (DECISIONS.md D2/D3): the images were never built or run; their runtime configuration is rehearsed by the published-build stage"
+  skip "compose" "docker not installed (DECISIONS.md D2/D3): CI builds and runs the images; their runtime configuration is rehearsed by the published-build stage"
 fi
 
 # --- Phase 2+: .NET --------------------------------------------------------------------------
@@ -128,7 +128,7 @@ stage "Web: TypeScript strict, ESLint, unit tests, production build"
 pass "client: tsc strict, eslint (0 warnings), vitest, vite build"
 
 stage "Web: Playwright journeys against the native stack (SpiceDB, issuer, API, client) in Chrome"
-# Docker is unavailable (DECISIONS.md D2/D3), so Playwright starts the native processes itself. Chrome must be installed.
+# Playwright starts the native processes itself, so this needs no Docker. CI also runs the journeys against Compose. Chrome must be installed.
 command -v google-chrome >/dev/null 2>&1 || fail "google-chrome is required for the end-to-end journeys"
 (cd web && npx --no-install playwright test 2>&1 | grep -vE 'WebServer|chunk|dynamic import|codeSplitting|chunkSize' | tail -12) ; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "Playwright journeys"
 pass "10 Playwright journeys (the PRD's five, plus the README demonstration)"
