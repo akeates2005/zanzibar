@@ -1,6 +1,4 @@
-using Poc.Application.Authorization;
 using Poc.Infrastructure.Deployment;
-using Poc.Infrastructure.SpiceDb;
 
 namespace Poc.Api.Hosting;
 
@@ -13,10 +11,9 @@ public static class DeploySchemaCommand
 {
     public const string Verb = "deploy-schema";
 
-    public const int Succeeded = 0;
-    public const int Refused = 1;
-    public const int BadUsage = 2;
-    public const int ApprovalNeeded = 3;
+    private const int Succeeded = EngineCommand.Succeeded;
+    private const int BadUsage = EngineCommand.BadUsage;
+    private const int ApprovalNeeded = 3;
 
     private const string Usage = $"Usage: {Verb} --schema <path> [--approve <code>] [--check]";
 
@@ -35,41 +32,16 @@ public static class DeploySchemaCommand
             return BadUsage;
         }
 
-        try
+        return await EngineCommand.RunAsync(configuration, output, error, configure, async services =>
         {
-            var engine = new SpiceDbOptions();
-            configuration.GetSection("Poc:SpiceDb").Bind(engine);
-            await output.WriteLineAsync($"SpiceDB: {engine.Endpoint}").ConfigureAwait(false);
-
-            var services = new ServiceCollection();
-            // Log lines go to standard error, so standard output holds only the result.
-            services.AddLogging(logging => logging.AddConfiguration(configuration.GetSection("Logging"))
-                .AddConsole(console => console.LogToStandardErrorThreshold = LogLevel.Trace));
-            services.AddSingleton(engine);
-            services.AddSpiceDbAuthorization(engine);
-            services.AddSingleton(new ZedSchemaValidator());
-            services.AddSingleton<SchemaDeployer>();
-            configure?.Invoke(services);
-
-            await using var provider = services.BuildServiceProvider();
-            var result = await provider.GetRequiredService<SchemaDeployer>().RunAsync(request.Schema, request.Approval, request.CheckOnly, async changes =>
+            var result = await services.GetRequiredService<SchemaDeployer>().RunAsync(request.Schema, request.Approval, request.CheckOnly, async changes =>
             {
                 await output.WriteLineAsync("Changes to the live schema:").ConfigureAwait(false);
                 foreach (var change in changes)
                     await output.WriteLineAsync($"  {(change.NeedsApproval ? "[needs approval]" : "[safe]")} {change.Description}").ConfigureAwait(false);
             }, ct).ConfigureAwait(false);
             return await ReportAsync(result, output, error).ConfigureAwait(false);
-        }
-        catch (AuthorizationUnavailableException ex)
-        {
-            await error.WriteLineAsync($"SpiceDB could not complete the request, and nothing was written: {ex.Message}").ConfigureAwait(false);
-            return Refused;
-        }
-        catch (Exception ex) when (ex is SchemaRefusedException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {
-            await error.WriteLineAsync(ex.Message).ConfigureAwait(false);
-            return Refused;
-        }
+        }).ConfigureAwait(false);
     }
 
     private static async Task<int> ReportAsync(DeployResult result, TextWriter output, TextWriter error)

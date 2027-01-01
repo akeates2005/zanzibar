@@ -3,4 +3,5 @@
 use import
 
 import "core/core.zed"
+import "core/registry.zed"
 import "teams/commerce/commerce.zed"

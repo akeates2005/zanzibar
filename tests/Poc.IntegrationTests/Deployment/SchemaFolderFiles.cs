@@ -34,7 +34,11 @@ internal static partial class SchemaFolderFiles
     public static async Task WriteAsync(string folder, string schema)
     {
         Directory.CreateDirectory(Path.Combine(folder, "core"));
-        if (!File.Exists(Path.Combine(folder, "core/contract.yaml"))) CopyTo(folder, "core/contract.yaml");
+        foreach (var file in new[] { "core/contract.yaml", "core/retired-teams.yaml" })
+        {
+            if (!File.Exists(Path.Combine(folder, file))) CopyTo(folder, file);
+        }
+
         await WriteNewAsync(Path.Combine(folder, Matrix), "schemaFile: ../schema.zed\n" + AssertsNothing);
 
         var blocks = BlockRegex().Matches(schema);
@@ -47,7 +51,7 @@ internal static partial class SchemaFolderFiles
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, file))!);
             await File.WriteAllTextAsync(Path.Combine(folder, file), string.Join("\n", part.Select(b => b.Value.Trim() + "\n")));
             if (!file.StartsWith("teams/", StringComparison.Ordinal)) continue;
-            await WriteNewAsync(Path.Combine(folder, $"teams/{part.Key}/team.yaml"), $"prefix: {part.Key}\n");
+            await WriteNewAsync(Path.Combine(folder, $"teams/{part.Key}/team.yaml"), $"id: team-{part.Key}\nprefix: {part.Key}\n");
             await WriteNewAsync(Path.Combine(folder, $"teams/{part.Key}/validation.yaml"), "schemaFile: ../../schema.zed\n" + AssertsNothing);
         }
 

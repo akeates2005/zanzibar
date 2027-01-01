@@ -35,6 +35,13 @@ public static partial class TeamSchemaRules
     {
         foreach (var duplicate in ownership.Teams.GroupBy(t => t.Prefix, StringComparer.Ordinal).Where(g => g.Count() > 1))
             yield return $"More than one team has the prefix '{duplicate.Key}'.";
+        foreach (var duplicate in ownership.Teams.GroupBy(t => t.Id, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            yield return $"More than one team has the id '{duplicate.Key}'.";
+        foreach (var retired in ownership.Teams.Select(t => t.Id).Intersect(ownership.RetiredTeams))
+            yield return $"The id '{retired}' belonged to a team that is gone, and can never be used again.";
+        // A program acts for one team. One in two teams could tie their objects together without either team seeing it.
+        foreach (var shared in ownership.Teams.SelectMany(t => t.Clients.Distinct()).GroupBy(c => c, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            yield return $"More than one team lists the client '{shared.Key}'.";
 
         foreach (var problem in Permissions("The platform's contract", ownership.Contract, types, type => SchemaNames.PrefixOf(type).Length == 0))
             yield return problem;
@@ -43,6 +50,8 @@ public static partial class TeamSchemaRules
         {
             if (!PrefixPattern().IsMatch(team.Prefix) || team.Prefix == SchemaNames.PlatformPrefix)
                 yield return $"'{team.Prefix}' cannot be a team's prefix.";
+            foreach (var id in team.Owners.Concat(team.Clients).Concat(team.Deployers).Prepend(team.Id).Where(i => !EngineObjectId.IsValid(i)))
+                yield return $"Team '{team.Prefix}' has '{id}' in its entry, which SpiceDB cannot store as an id.";
 
             foreach (var problem in Permissions($"Team '{team.Prefix}'", team.Exports, types, type => SchemaNames.PrefixOf(type) == team.Prefix))
                 yield return problem;

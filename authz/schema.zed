@@ -32,6 +32,35 @@ definition customer {
 	permission create_group = admin
 }
 
+/** A program, named by the client id in its sign-in token. */
+definition authz/client {}
+
+/** A team, named by its id, which is never used again. */
+definition authz/team {
+	relation owner: user
+	relation client: authz/client
+	relation deployer: authz/client
+	permission act = client
+	permission deploy = deployer
+}
+
+/** A type prefix, or `_shared` for the types without one. */
+definition authz/namespace {
+	relation owner: authz/team
+	relation reader: authz/team
+	permission write = owner->act
+	permission read = write + reader->act
+	permission deploy = owner->deploy
+}
+
+/**
+ * A permission that its team lets others build on, such as `billing/wallet|spend`.
+ */
+definition authz/export {
+	relation reader: authz/team
+	permission read = reader->act
+}
+
 definition commerce/domain {
 	relation parent: customer
 	relation administrator: user | group#member

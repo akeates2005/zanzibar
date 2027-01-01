@@ -990,3 +990,25 @@ permissions affected; one write of the whole schema.
 - **Shown able to fail:** 25 deliberate breaks of the rules, the folder reader and the deployer each failed a test.
 
 **Not built:** a pipeline that deploys on merge. There is no shared engine to deploy to.
+
+## Ownership registry in SpiceDB (2027-01-01; zanzibar-n1k.4)
+
+`authz/core/registry.zed` adds four types under the platform's own prefix (`authz/client`, `authz/team`, `authz/namespace`,
+`authz/export`). `sync-registry --schema <path> [--check]` makes their tuples equal to the `team.yaml` files.
+
+- **A team has an `id` that is not its prefix.** The prefix can pass to another team; the id never does. Ids of teams that are gone go
+  in `authz/core/retired-teams.yaml`, and the command refuses while the engine holds a team that is in neither place.
+- **A client id belongs to one team.** One program acting for two teams could join their objects with neither team seeing it. A
+  deployer may serve several teams.
+- **Reading another team's type is granted per permission** (`authz/export:billing/wallet|spend#reader`), from the owner's `exports`
+  and the reader's `uses`. A grant for the whole type would also show what the owner did not offer.
+- **No approval code.** The pull request is the review. `--check` lists what would change.
+- **Git always wins.** A client can be cut off at once by deleting its tuple by hand, but the next run restores it unless it has also
+  been taken out of `team.yaml`.
+- **The schema comes first.** The command refuses unless the live schema is the folder's.
+- **Deletions come before additions.** One write holds up to 1,000 changes, the engine's default limit; a larger sync is several
+  writes, so it is not atomic. Running it again finishes it.
+- **The demo's start-up wipe now leaves `authz/*` alone,** because the application cannot put it back.
+- **Shown able to fail:** 13 deliberate breaks each failed a test.
+
+**Not built:** nothing reads the registry until the platform service (`zanzibar-n1k.9`), and no pipeline runs the command.

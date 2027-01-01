@@ -17,6 +17,8 @@ if (args is [BootstrapCommand.Verb, ..])
     return await BootstrapCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
 if (args is [DeploySchemaCommand.Verb, ..])
     return await DeploySchemaCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+if (args is [SyncRegistryCommand.Verb, ..])
+    return await SyncRegistryCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;

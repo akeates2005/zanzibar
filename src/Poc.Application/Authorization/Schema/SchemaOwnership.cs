@@ -1,6 +1,7 @@
 namespace Poc.Application.Authorization.Schema;
 
 /// <summary>A team's <c>team.yaml</c>.</summary>
+/// <param name="Id">The team's name in the ownership registry. It never changes and is never used for another team.</param>
 /// <param name="Prefix">What every one of its types starts with, before the <c>/</c>.</param>
 /// <param name="Owners">The people who may change the entry.</param>
 /// <param name="Clients">The client ids of the team's programs, as the token issuer names them.</param>
@@ -8,6 +9,7 @@ namespace Poc.Application.Authorization.Schema;
 /// <param name="Exports">Type to permissions: what other teams may build on.</param>
 /// <param name="Uses">Other teams' types that this team's programs may check.</param>
 public sealed record TeamEntry(
+    string Id,
     string Prefix,
     IReadOnlyList<string> Owners,
     IReadOnlyList<string> Clients,
@@ -15,8 +17,12 @@ public sealed record TeamEntry(
     IReadOnlyDictionary<string, IReadOnlyList<string>> Exports,
     IReadOnlyList<string> Uses);
 
-/// <summary>Who owns which part of the schema. <paramref name="Contract"/> is what any team may build on in the shared types.</summary>
-public sealed record SchemaOwnership(IReadOnlyDictionary<string, IReadOnlyList<string>> Contract, IReadOnlyList<TeamEntry> Teams);
+/// <summary>Who owns which part of the schema.</summary>
+/// <param name="Contract">What any team may build on in the shared types.</param>
+/// <param name="Teams">Every team that has a folder.</param>
+/// <param name="RetiredTeams">The ids of teams that are gone.</param>
+public sealed record SchemaOwnership(
+    IReadOnlyDictionary<string, IReadOnlyList<string>> Contract, IReadOnlyList<TeamEntry> Teams, IReadOnlyList<string> RetiredTeams);
 
 /// <summary>One source file. <paramref name="Team"/> is the prefix of the team whose folder it is in, or <c>null</c> for the platform's.</summary>
 public sealed record SchemaSource(string Path, string? Team, IReadOnlyList<string> Declares);

@@ -16,6 +16,7 @@ public sealed class SchemaFolder
     public const string RootFile = "root.zed";
     public const string ContractFile = "core/contract.yaml";
     public const string MatrixFile = "core/validation.yaml";
+    public const string RetiredFile = "core/retired-teams.yaml";
     private const string ValidationSuffix = "validation.yaml";
 
     private readonly SortedDictionary<string, byte[]> _files;
@@ -47,7 +48,7 @@ public sealed class SchemaFolder
         var folder = Path.GetDirectoryName(full)!;
         // First, so that a wrong path is reported as that, and never leads to reading a large unrelated folder.
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal) { [name] = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false) };
-        foreach (var required in new[] { RootFile, ContractFile, MatrixFile })
+        foreach (var required in new[] { RootFile, ContractFile, MatrixFile, RetiredFile })
         {
             if (!File.Exists(Path.Combine(folder, required)))
                 throw new SchemaRefusedException($"There is no '{required}' beside '{schemaPath}'. A schema is deployed from its whole folder, so that the rules between teams can be checked.");
@@ -89,7 +90,7 @@ public sealed class SchemaFolder
         var contract = Yaml<ContractYaml>(ContractFile);
         return (
             Understand(SchemaName, SchemaText.Parse),
-            new SchemaOwnership(ReadOnly(contract.Permissions), teams),
+            new SchemaOwnership(ReadOnly(contract.Permissions), teams, Yaml<RetiredYaml>(RetiredFile).Teams ?? []),
             sources);
     }
 
@@ -103,7 +104,7 @@ public sealed class SchemaFolder
         var path = $"teams/{folder}/team.yaml";
         var entry = Yaml<TeamYaml>(path);
         if (entry.Prefix != folder) throw new SchemaRefusedException($"'{path}' gives the prefix '{entry.Prefix}', but its folder is '{folder}'.");
-        return new TeamEntry(folder, entry.Owners ?? [], entry.Clients ?? [], entry.Deployers ?? [], ReadOnly(entry.Exports), entry.Uses ?? []);
+        return new TeamEntry(entry.Id ?? "", folder, entry.Owners ?? [], entry.Clients ?? [], entry.Deployers ?? [], ReadOnly(entry.Exports), entry.Uses ?? []);
     }
 
     private static Dictionary<string, IReadOnlyList<string>> ReadOnly(Dictionary<string, List<string>>? permissions) =>
@@ -140,8 +141,14 @@ public sealed class SchemaFolder
         public Dictionary<string, List<string>>? Permissions { get; set; }
     }
 
+    private sealed class RetiredYaml
+    {
+        public List<string>? Teams { get; set; }
+    }
+
     private sealed class TeamYaml
     {
+        public string? Id { get; set; }
         public string? Prefix { get; set; }
         public List<string>? Owners { get; set; }
         public List<string>? Clients { get; set; }

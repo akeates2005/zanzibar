@@ -116,6 +116,17 @@ public sealed class StartupBehaviourTests : PocTestBase
     }
 
     [Fact]
+    public async Task A_reset_leaves_the_ownership_registry_alone()
+    {
+        var owner = new Relationship(new("authz/namespace", "commerce"), "owner", new SubjectRef("authz/team", "team-0001"));
+        await Host.Get<IRelationshipStore>().WriteAsync([RelationshipUpdate.Touch(owner)], Ct);
+
+        await Host.ResetAsync();
+
+        Assert.Equal([owner], await Host.Get<IRelationshipStore>().ReadAsync(new RelationshipFilter("authz/namespace"), Ct));
+    }
+
+    [Fact]
     public async Task If_the_engine_fails_during_start_up_the_system_is_left_not_ready_and_the_next_run_recovers()
     {
         Host.Faults.Down = true;

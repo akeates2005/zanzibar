@@ -88,6 +88,7 @@ public sealed class ZedSchemaValidatorTests : IDisposable
     [InlineData("root.zed")]
     [InlineData("core/contract.yaml")]
     [InlineData("core/validation.yaml")]
+    [InlineData("core/retired-teams.yaml")]
     public async Task A_schema_without_the_rest_of_its_folder_is_refused(string missing)
     {
         CopyAll();

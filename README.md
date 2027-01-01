@@ -188,6 +188,9 @@ mkdir -p "$HOME/zanzibar-data"
 #    use an absolute path: `dotnet run` starts the command in the project's directory
 dotnet run --project src/Poc.Api -- deploy-schema --schema "$PWD/authz/schema.zed"
 
+#    then write who owns which types, from the team.yaml files
+dotnet run --project src/Poc.Api -- sync-registry --schema "$PWD/authz/schema.zed"
+
 # 2. create the first platform administrator, once
 dotnet run --project src/Poc.Api -- bootstrap-admin --id priya --name "Priya Patel" --email priya@zanzibar.example
 

@@ -25,7 +25,7 @@ public sealed record DeployResult(DeployOutcome Outcome, string? ApprovalCode = 
 /// write replaces everything and takes no precondition, so the deployed schema is read again just before the write and compared
 /// again after it. Two writes in the same moment can still overwrite each other: only one person should deploy at a time.
 /// </summary>
-public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, ZedSchemaValidator validator, SpiceDbOptions engine)
+public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, SchemaGate gate, SpiceDbOptions engine)
 {
     private const int CompareAttempts = 3;
 
@@ -40,12 +40,7 @@ public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, Ze
     {
         ArgumentNullException.ThrowIfNull(announce);
         // Read once: these bytes are what is validated, compared, approved and written.
-        var folder = await SchemaFolder.ReadAsync(schemaPath, ct).ConfigureAwait(false);
-        await validator.ValidateAsync(folder, ct).ConfigureAwait(false);
-        var parsed = folder.Parse();
-        var violations = TeamSchemaRules.Violations(parsed.Schema, parsed.Ownership, parsed.Sources);
-        if (violations.Count > 0)
-            throw new SchemaRefusedException($"The schema breaks the rules between teams. Approval cannot override this.{string.Concat(violations.Select(v => $"{Environment.NewLine}  {v}"))}");
+        var (folder, _) = await gate.CheckAsync(schemaPath, ct).ConfigureAwait(false);
         var text = folder.Text;
 
         var (live, plan) = await CompareAsync(text, ct).ConfigureAwait(false);

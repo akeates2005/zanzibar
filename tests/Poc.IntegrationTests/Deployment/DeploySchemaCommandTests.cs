@@ -289,7 +289,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     private async Task ExportSpendAsync()
     {
         await SchemaFolderFiles.WriteAsync(_files, Current + PaidParcel);
-        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "commerce", "team.yaml"), "prefix: commerce\nexports:\n  commerce/wallet: [spend]\n");
+        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "commerce", "team.yaml"), "id: team-commerce\nprefix: commerce\nexports:\n  commerce/wallet: [spend]\n");
     }
 
     [Fact]

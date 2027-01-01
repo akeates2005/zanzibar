@@ -41,6 +41,7 @@ public sealed class SchemaFolderTests : IDisposable
     public async Task Every_part_of_a_teams_entry_is_read()
     {
         await WriteAsync("teams/commerce/team.yaml", """
+            id: team-0001
             prefix: commerce
             owners: [alice]
             clients: [commerce-api]
@@ -52,6 +53,7 @@ public sealed class SchemaFolderTests : IDisposable
 
         var team = (await ReadAsync()).Parse().Ownership.Teams.Single(t => t.Prefix == "commerce");
 
+        Assert.Equal("team-0001", team.Id);
         Assert.Equal(["alice"], team.Owners);
         Assert.Equal(["commerce-api"], team.Clients);
         Assert.Equal(["commerce-ci"], team.Deployers);

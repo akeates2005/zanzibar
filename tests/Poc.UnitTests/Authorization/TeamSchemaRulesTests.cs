@@ -57,14 +57,14 @@ public sealed class TeamSchemaRulesTests
     private static Dictionary<string, IReadOnlyList<string>> Offer(string type, params string[] permissions) => new() { [type] = permissions };
 
     private static TeamEntry Team(string prefix, Dictionary<string, IReadOnlyList<string>> exports, params string[] uses) =>
-        new(prefix, [], [], [], exports, uses);
+        new("team-" + prefix.Trim(), prefix, [], [], [], exports, uses);
 
     private static IReadOnlyList<string> Violations(
         string core = Core, string billing = Billing, string shipping = Shipping,
-        TeamEntry? billingTeam = null, TeamEntry? shippingTeam = null, Dictionary<string, IReadOnlyList<string>>? contract = null) =>
+        TeamEntry? billingTeam = null, TeamEntry? shippingTeam = null, Dictionary<string, IReadOnlyList<string>>? contract = null, params string[] retired) =>
         TeamSchemaRules.Violations(
             SchemaText.Parse(string.Join("\n", core, billing, shipping)),
-            new SchemaOwnership(contract ?? Contract, [billingTeam ?? BillingTeam, shippingTeam ?? ShippingTeam]),
+            new SchemaOwnership(contract ?? Contract, [billingTeam ?? BillingTeam, shippingTeam ?? ShippingTeam], retired),
             [
                 new("core/core.zed", null, SchemaText.DeclaredNames(core)),
                 new("teams/billing/billing.zed", "billing", SchemaText.DeclaredNames(billing)),
@@ -105,7 +105,7 @@ public sealed class TeamSchemaRulesTests
     public void Every_name_in_the_compiled_schema_must_come_from_a_source_file_and_the_reverse()
     {
         var schema = SchemaText.Parse(Core + "\ndefinition stray {}");
-        var ownership = new SchemaOwnership(Contract, []);
+        var ownership = new SchemaOwnership(Contract, [], []);
         Assert.Equal(["No source file declares 'stray'."],
             TeamSchemaRules.Violations(schema, ownership, [new("core/core.zed", null, SchemaText.DeclaredNames(Core))]));
         Assert.Equal(["'lost' is declared in a source file but missing from the compiled schema."],
@@ -123,6 +123,36 @@ public sealed class TeamSchemaRulesTests
     [Fact]
     public void Two_teams_may_not_share_a_prefix() =>
         Assert.Contains("More than one team has the prefix 'billing'.", Violations(shippingTeam: BillingTeam));
+
+    [Fact]
+    public void A_teams_id_is_its_own_for_ever()
+    {
+        Assert.Equal(["More than one team has the id 'team-billing'."], Violations(shippingTeam: ShippingTeam with { Id = "team-billing" }));
+        Assert.Equal(["The id 'team-shipping' belonged to a team that is gone, and can never be used again."], Violations(retired: ["team-gone", "team-shipping"]));
+    }
+
+    [Fact]
+    public void A_program_acts_for_one_team()
+    {
+        Assert.Equal(["More than one team lists the client 'shared-api'."],
+            Violations(billingTeam: BillingTeam with { Clients = ["shared-api"] }, shippingTeam: ShippingTeam with { Clients = ["own-api", "shared-api"] }));
+        // One pipeline may deploy for several teams.
+        Assert.Empty(Violations(billingTeam: BillingTeam with { Deployers = ["ci"] }, shippingTeam: ShippingTeam with { Deployers = ["ci"] }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("a b")]
+    [InlineData("*")]
+    [InlineData("user:bob")]
+    public void An_id_that_the_engine_cannot_store_is_refused(string id)
+    {
+        string[] expected = [$"Team 'shipping' has '{id}' in its entry, which SpiceDB cannot store as an id."];
+        Assert.Equal(expected, Violations(shippingTeam: ShippingTeam with { Id = id }));
+        Assert.Equal(expected, Violations(shippingTeam: ShippingTeam with { Owners = [id] }));
+        Assert.Equal(expected, Violations(shippingTeam: ShippingTeam with { Clients = [id] }));
+        Assert.Equal(expected, Violations(shippingTeam: ShippingTeam with { Deployers = [id] }));
+    }
 
     // ---- what an entry offers and uses ----------------------------------------------------------------------------
 
