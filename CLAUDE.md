@@ -14,6 +14,16 @@ detail; this file holds the rules that must hold in every session. **`NEXT-STEPS
 next, in order, with each item's status (Decided / Proposed / Open / In progress / Done). A SessionStart hook prints git state, open deviations,
 whether `verify.sh` has passed on the current tree, and any leftover processes or ports.
 
+## Plans and task tracking (agreed 2027-01-01; where the Beads section below differs, this wins)
+
+- **`NEXT-STEPS.md` says what to build and why**, and holds each item's agreed status. An OpenSpec change holds the design
+  and `tasks.md` for one piece of work. Both stay in Markdown.
+- **Beads (`bd`) tracks the work itself:** who has claimed it, what blocks it, and anything found on the way. Use it instead
+  of TodoWrite, TaskCreate or new Markdown TODO lists. Tick `tasks.md` as OpenSpec expects, without copying each line into `bd`.
+- Each issue from the plan has a label with its `NEXT-STEPS.md` status. `bd ready` means only that nothing blocks an issue:
+  one labelled `proposed` or `open` still needs Andrew's agreement before you build it.
+- When an item's status changes, update `NEXT-STEPS.md` and the issue's label together. If they disagree, `NEXT-STEPS.md` wins.
+
 ## Decision rights (scoped override of the global CLAUDE.md)
 
 Andrew has delegated **design** authority for this codebase. Where the PRD is silent or ambiguous, decide, record the
@@ -111,7 +121,7 @@ A Markdown-only change needs only steps 4 and 5, without the `verify.sh` runs th
 
 Push only when asked. `gh` is authenticated as the repository owner.
 
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:cdcea925 -->
+<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6ffdf896 -->
 ## Beads Issue Tracker
 
 This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
@@ -155,6 +165,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
    # Team-maintainer opt-in only, unless current instructions forbid it:
    git pull --rebase
+   bd dolt push
    git push
    git status
    ```

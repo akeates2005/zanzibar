@@ -811,3 +811,16 @@ Specified and planned as the OpenSpec change `deploy-schema-safely`, whose desig
 
 **Not verified:** a SpiceDB with a durable datastore or several nodes, a schema shared with a real second team, TLS to SpiceDB,
 and running the command from GitHub or in Docker (D3, D7).
+
+## Beads added (2027-01-01)
+
+- **What:** `bd init` and `bd setup claude` with CLI 1.5.1 and their defaults (Andrew ran these by name). They added `.beads/`,
+  a skill, session and git hooks, Codex and Cursor files, `AGENTS.md` and a managed section in `CLAUDE.md`.
+- **Division of work (Andrew):** `NEXT-STEPS.md` and OpenSpec stay for planning; `bd` tracks the work in progress. `CLAUDE.md`,
+  "Plans and task tracking", holds the rule. The open `NEXT-STEPS.md` items were loaded as 25 issues, labelled by status.
+- **Decided here:** the priorities, and the dependencies that `NEXT-STEPS.md` implies but does not state.
+- **The CLI is a separate install** on each machine or container: `npm install -g @beads/bd`.
+- **Issues are not in the Git commits.** They live in a local database until `bd dolt push` sends them to the Git remote.
+- **Telemetry:** the CLI sends anonymous usage metrics by default. `bd metrics off` turns them off.
+- **Not verified:** `bd dolt push` and restoring the issues in a fresh clone, the Codex and Cursor files, and `verify.sh` with the
+  files `bd init` committed.
