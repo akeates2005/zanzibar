@@ -43,6 +43,28 @@ public sealed class SchemaModelTests
     }
 
     [Fact]
+    public void Application_types_are_the_shared_ones_and_commerce_but_not_another_teams()
+    {
+        var model = SchemaModel.Parse("""
+            definition user {}
+            definition reseller {
+                relation parent: platform
+            }
+            definition commerce/invoice {
+                relation parent: customer
+            }
+            definition commerce_archive/invoice {
+                relation parent: customer
+            }
+            definition shipping/parcel {
+                relation parent: customer
+            }
+            """);
+
+        Assert.Equal(["commerce/invoice", "reseller", "user"], model.ApplicationTypes);
+    }
+
+    [Fact]
     public void The_shipped_schema_defines_the_seven_object_types()
     {
         // The platform's shared types are unprefixed; the business objects carry the `commerce/` prefix.

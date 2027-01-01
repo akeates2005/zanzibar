@@ -20,8 +20,8 @@ public sealed class SchemaRequirementsTests
     public void The_schema_in_the_repository_meets_every_requirement() => Assert.Empty(GapsIn(SchemaText));
 
     [Fact]
-    public void Every_type_in_the_schema_is_required_so_a_new_constants_class_cannot_be_forgotten() =>
-        Assert.Equal(SchemaModel.Load().Types.Keys.Order(), SchemaRequirements.Types.Order());
+    public void Every_application_type_is_required_so_a_new_constants_class_cannot_be_forgotten() =>
+        Assert.Equal(SchemaModel.Load().ApplicationTypes, SchemaRequirements.Types.Order(StringComparer.Ordinal));
 
     [Fact]
     public void A_missing_permission_is_named_with_its_type() =>

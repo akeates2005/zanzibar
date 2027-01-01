@@ -918,3 +918,14 @@ Each of 11 deliberate breaks of the rules failed a test.
 - **One tuple at a time.** A new object and its references cannot be checked as one write: create the object first.
 - **Creating an object costs one read per type with relations,** to find tuples that name the id.
 - **Roles and unknown types** are refused elsewhere, by the service's own hard refusals (step 7).
+
+## Constants are checked for this application's types only (2027-01-01; zanzibar-n1k.1)
+
+- **What:** the two checks that every schema type has a C# constants class and is required at start-up now cover the types this
+  application owns (`commerce/`) and the shared types, which have no prefix. Another team's type needs no C# here
+  (`SchemaModel.ApplicationTypes`). Only tests changed.
+- **Shown able to fail:** a new `commerce/` type, a new shared type, and a new permission on an existing type are each still caught.
+  A `logistics/route` type added to `authz/schema.zed` is not.
+- **Still tied to exactly today's types:** eight other tests fail when another team's type is added to `authz/schema.zed`. They are
+  agreed tables of types and roles, and endpoint tests whose sample objects list every type. They are left alone: whether they
+  should load the composed schema or this application's part of it depends on how the schema is split (`zanzibar-n1k.2`).
