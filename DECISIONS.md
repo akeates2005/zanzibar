@@ -861,3 +861,30 @@ from a clean checkout, waits for `/health` and runs the Playwright journeys agai
 after the fix, because it writes straight to the engine. The write gateway's own tests must prove the refusal.
 
 **Not verified:** the fix, which is not built (step 5), and the same case on a durable datastore.
+
+## Moves and platform-level references (2027-01-01; NEXT-STEPS step 5)
+
+These complete the same-customer rule in "Multi-team service design". They bind the write gateway, which is not built.
+
+**Decided (Andrew, on cards)**
+1. **A move that changes an object's root customer is always refused.** An object's customer then never changes while it exists,
+   so a reference that was valid when written stays valid, with no subtree to re-check and no lock against a move made at the
+   same moment. The app already refuses this for wallets (`CommerceService.cs:83-84`). Changing customer means a new object.
+2. **No cross-team references to or from platform-level objects until a real case needs one.** Both objects need a root customer,
+   and the same one. No such type exists today apart from `customer`, which is its own root.
+
+**Design choices under delegated authority (Proposed until built)**
+- **The gateway refuses to create an object whose id is already named as the subject of a tuple.** Deleting an object and reusing its
+  id under another customer is a move by another name. Refusing at creation, not at deletion, means one team's reference cannot
+  stop another team deleting its own object.
+- **A broken parent chain is refused, never treated as platform-level.** `ObjectPlacement.RootCustomerId` is `null` for both
+  (`ObjectHierarchy.cs:9`), so the gateway must check that the chain ends at `platform:main`.
+
+**Observed on SpiceDB v1.57.1 (memory datastore, full consistency; scratch schema, not committed).** `a1` administers customer
+`c1`; the parcel belongs to `c2`. The engine accepted every write.
+- The parcel's `payer` is a wallet of `c2`. `a1` cannot view the parcel. With the wallet's `parent` changed to `c1`, `a1` can.
+- The same wallet deleted instead: `a1` cannot. A wallet with the same id created under `c1`: `a1` can.
+- The parcel points to a platform-level tariff: `a1` cannot. The tariff then points to a wallet of `c1`: `a1` can.
+- A user given `viewer` on the tariff alone can view the parcel, so allowing references one way only would still widen access.
+
+**Not verified:** any gateway code, and how to make the id check atomic with the create (a write precondition is the candidate).

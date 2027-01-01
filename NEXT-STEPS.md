@@ -86,10 +86,12 @@ administrator through `payer->spend`. SpiceDB does not prevent this; each team's
 - It finds each root by walking `parent` in the engine (`ObjectHierarchy.PlaceAsync`).
 - Exceptions are added only when a real case needs one. See `DECISIONS.md`, "Multi-team service design".
 
-**Not yet designed:**
-- A move that changes an object's root customer (a parent change) would break the rule for references already
-  written in its subtree. Either refuse such moves or re-check the subtree.
-- References to objects with no root customer (platform-level) need a rule of their own.
+**Also decided (Andrew, 2027-01-01):**
+- A move that changes an object's root customer is always refused.
+- A reference between teams is refused if either object is platform-level (has no root customer), until a real case needs one.
+
+`DECISIONS.md`, "Moves and platform-level references", has the evidence and two further rules for the gateway: reused ids and
+broken parent chains.
 
 **Reproduction: Done (2027-01-01).** `spikes/cross-customer-reference/run.sh` shows the problem with `zed validate` and on a
 live engine.
