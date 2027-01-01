@@ -55,6 +55,12 @@ internal static class Mapping
         return filter;
     }
 
+    public static Az.Precondition ToProto(this WritePrecondition p) => new()
+    {
+        Operation = p.MustMatch ? Az.Precondition.Types.Operation.MustMatch : Az.Precondition.Types.Operation.MustNotMatch,
+        Filter = p.Filter.ToProto(),
+    };
+
     public static Relationship FromProto(this Az.Relationship r) => new(
         new ResourceRef(r.Resource.ObjectType, r.Resource.ObjectId),
         r.Relation,

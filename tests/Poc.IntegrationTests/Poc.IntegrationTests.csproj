@@ -18,11 +18,17 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- Most tests start their own SpiceDB. With one test per CPU thread, engine calls overran their deadlines. -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The real schema and the real matrix, so tests run against exactly what ships. -->
     <None Include="..\..\authz\schema.zed" Link="authz\schema.zed" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\authz\teams\shipping\shipping.zed" Link="authz\teams\shipping\shipping.zed" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\authz\validation.yaml" Link="authz\validation.yaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\authz\roles.validation.yaml" Link="authz\roles.validation.yaml" CopyToOutputDirectory="PreserveNewest" />
     <!-- The unit tests' schema reader, so SchemaReflectionTests can prove it reads schema.zed the way the engine reflects it. -->
     <Compile Include="..\Poc.UnitTests\Authorization\SchemaModel.cs" Link="Shared\SchemaModel.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Poc.Shipping\Poc.Shipping.csproj" />
   </ItemGroup>
 </Project>

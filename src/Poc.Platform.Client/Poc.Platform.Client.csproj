@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The only platform code a team's service references. It depends on nothing but the framework, by design. -->
+</Project>

@@ -28,6 +28,10 @@ public sealed class RuleViolationException(string code, string message) : Except
     public string Code { get; } = code;
 }
 
+/// <summary>A team's service named a type outside what it may use. Maps to 403 with the code <c>out_of_scope</c>.</summary>
+public sealed class OutOfScopeException(string team, string type)
+    : Exception($"The '{team}' team's service may not use the type '{type}'.");
+
 /// <summary>The caller lacks a permission the command requires. Maps to 403 naming <see cref="Permission"/>.</summary>
 public sealed class PermissionDeniedException(string permission, ResourceRef resource)
     : Exception($"Missing permission '{permission}' on {resource}.")

@@ -107,11 +107,15 @@ as part of this item.
     writes (step 7).
   - The read-only cluster proposed earlier is dropped, and with it the ZedTokens-across-clusters question.
 - **Onboard one second team** and write the contract and onboarding guide from what they hit. Not reusable until then.
+  **A thin stand-in is done (2027-01-01):** shipping and parcels, built inside this repo, not by a second team. What it hit
+  is in `DECISIONS.md`, "Second team slice". The contract and onboarding guide are still to write.
 
 ### 7. Multi-team schema, ownership registry and the platform authz service: Proposed (2026-11-29)
 
 This refines steps 2.2 and 6. The evidence and Andrew's three decisions are in `DECISIONS.md`, "Multi-team service
-design".
+design". **Built so far (2027-01-01), for one team with no cross-team references:** check, lookup and object registration
+for services under `/platform/v1`, registration of a team in configuration, and one schema file per team composed by
+concatenation. The ownership registry, the schema gates and the separate service are not built.
 
 **Schema repository layout.** Each team owns its own directory:
 

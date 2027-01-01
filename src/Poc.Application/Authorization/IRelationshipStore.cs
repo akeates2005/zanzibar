@@ -21,6 +21,13 @@ public interface IRelationshipStore : IRelationshipReader
     /// <summary>Applies all updates atomically in one request and returns the ZedToken for the write.</summary>
     Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct);
 
+    /// <summary>
+    /// As <see cref="WriteAsync(IReadOnlyCollection{RelationshipUpdate}, CancellationToken)"/>, but only if every
+    /// precondition holds; otherwise nothing is written and <see cref="WritePreconditionFailedException"/> is thrown.
+    /// </summary>
+    Task<string> WriteAsync(
+        IReadOnlyCollection<RelationshipUpdate> updates, IReadOnlyCollection<WritePrecondition> preconditions, CancellationToken ct);
+
     /// <summary>Deletes every match (looping over partial deletions) and returns the last ZedToken.</summary>
     Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct);
 }

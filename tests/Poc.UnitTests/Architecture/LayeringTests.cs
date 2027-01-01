@@ -55,6 +55,20 @@ public sealed class LayeringTests
         Assert.Empty(packages);
     }
 
+    /// <summary>
+    /// A second team's service sees the platform only through its client library, and that library brings nothing with it.
+    /// If shipping needs platform code, that is a finding to record, not a reference to add.
+    /// </summary>
+    [Fact]
+    public void Shipping_references_no_platform_project_but_the_client_library()
+    {
+        var projects = SourceProjects();
+        Assert.Equal(["Poc.Platform.Client"], projects["Poc.Shipping"].Projects);
+        Assert.Empty(projects["Poc.Platform.Client"].Projects);
+        Assert.Empty(projects["Poc.Platform.Client"].Packages);
+        Assert.DoesNotContain(projects, p => p.Value.Projects.Contains("Poc.Shipping"));
+    }
+
     [Fact]
     public void Only_Infrastructure_references_Authzed_Net()
     {

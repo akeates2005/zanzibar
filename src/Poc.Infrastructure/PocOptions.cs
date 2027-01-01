@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Poc.Infrastructure.SpiceDb;
 
 namespace Poc.Infrastructure;
@@ -12,8 +13,16 @@ public enum StartupMode
     Preserve,
 }
 
+public sealed class TeamOptions
+{
+    /// <summary>The client id the team's service token carries.</summary>
+    public string ClientId { get; set; } = "";
+}
+
 public sealed class PocOptions
 {
+    private static readonly Regex TeamNamespace = new(@"^[a-z][a-z0-9_]{2,62}\z", RegexOptions.CultureInvariant);
+
     /// <summary>Whether start-up rebuilds the demo scenario (the default) or keeps existing data.</summary>
     public StartupMode StartupMode { get; set; } = StartupMode.Demo;
 
@@ -30,6 +39,12 @@ public sealed class PocOptions
     public string SqliteDatabaseName { get; set; } = "poc";
 
     public SpiceDbOptions SpiceDb { get; set; } = new();
+
+    /// <summary>
+    /// The teams whose services may call <c>/platform/v1</c>, keyed by the namespace their types carry. It stands in for
+    /// the <c>authz/*</c> ownership registry, which is designed but not built (NEXT-STEPS step 7).
+    /// </summary>
+    public Dictionary<string, TeamOptions> Teams { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Path to <c>authz/schema.zed</c>, written to the engine at start-up.</summary>
     public string SchemaPath { get; set; } = Path.Combine("authz", "schema.zed");
@@ -55,6 +70,18 @@ public sealed class PocOptions
     {
         if (!Enum.IsDefined(StartupMode))
             throw new InvalidOperationException($"Poc:StartupMode '{StartupMode}' is not valid. Use {nameof(StartupMode.Demo)} or {nameof(StartupMode.Preserve)}.");
+
+        // One prefix level, as SpiceDB accepts it (DECISIONS.md, "Team-prefixed object types").
+        foreach (var (name, team) in Teams)
+        {
+            if (!TeamNamespace.IsMatch(name))
+                throw new InvalidOperationException($"Poc:Teams:{name} is not a valid namespace: at least 3 lowercase letters, digits or underscores, starting with a letter.");
+            if (string.IsNullOrWhiteSpace(team.ClientId))
+                throw new InvalidOperationException($"Poc:Teams:{name}:ClientId is not configured.");
+        }
+
+        if (Teams.Values.Select(t => t.ClientId).Distinct(StringComparer.Ordinal).Count() != Teams.Count)
+            throw new InvalidOperationException("Two teams in Poc:Teams share a ClientId, so a caller could not be told apart.");
 
         if (StartupMode == StartupMode.Demo)
         {

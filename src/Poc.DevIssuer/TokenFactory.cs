@@ -12,6 +12,7 @@ namespace Poc.DevIssuer;
 public sealed class TokenFactory : IDisposable
 {
     public const string UserIdClaim = "extension_userId";
+    public const string ClientIdClaim = "client_id";
 
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly Dictionary<string, string> _subjects = SeedUsers.All.ToDictionary(u => u.Id, _ => Guid.NewGuid().ToString());
@@ -47,6 +48,13 @@ public sealed class TokenFactory : IDisposable
         };
         return Issue(claims, Lifetime);
     }
+
+    /// <summary>
+    /// A token for a service acting as itself. It carries the client id and no user id, and has its own audience, so the
+    /// user routes refuse it and the service routes refuse a user's token. The caller decides which ids are clients.
+    /// </summary>
+    public (string Token, DateTimeOffset ExpiresAt) IssueForService(string clientId, string audience) =>
+        Issue(new Dictionary<string, object> { ["sub"] = clientId, [ClientIdClaim] = clientId }, Lifetime, audience);
 
     /// <summary>
     /// Mints an arbitrary token signed by this issuer's key, for tests that need tokens a real user could never get

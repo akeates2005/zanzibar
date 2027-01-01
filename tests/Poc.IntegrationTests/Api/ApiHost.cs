@@ -95,7 +95,7 @@ public sealed class ApiHost : IAsyncDisposable
         {
             var url = $"http://127.0.0.1:{pickPort()}";
             var issuer = DevIssuerApp.Build(
-                ["--environment=Development", $"--urls={url}", $"--Issuer:Issuer={publicIssuer ?? url}", "--Issuer:Audience=poc-api", "--Logging:LogLevel:Default=Warning"], out var tokens);
+                ["--environment=Development", $"--urls={url}", $"--Issuer:Issuer={publicIssuer ?? url}", "--Issuer:Audience=poc-api", "--Issuer:ServiceClients:0=shipping-service", "--Issuer:ServiceClients:1=unregistered-service", "--Logging:LogLevel:Default=Warning"], out var tokens);
             try
             {
                 await issuer.StartAsync();
@@ -175,6 +175,17 @@ public sealed class ApiHost : IAsyncDisposable
         }
 
         return ClientWithToken(token);
+    }
+
+    /// <summary>A way into the in-process API, for another service hosted beside it.</summary>
+    public HttpMessageHandler CreateHandler() => _factory.Server.CreateHandler();
+
+    /// <summary>A token for a service acting as itself, from the stub issuer.</summary>
+    public async Task<string> ServiceTokenAsync(string clientId)
+    {
+        var response = await _issuerClient.PostAsJsonAsync("/dev/service-token", new { clientId });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("accessToken").GetString()!;
     }
 
     /// <summary>Every access token this host has handed out, so a test can look for one in the logs.</summary>

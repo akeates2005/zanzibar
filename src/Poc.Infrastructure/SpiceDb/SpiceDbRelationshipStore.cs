@@ -9,21 +9,44 @@ public sealed class SpiceDbRelationshipStore(SpiceDbConnection connection) : IRe
 {
     private const uint DeleteBatchLimit = 1000;
 
-    public async Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct)
+    public Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct) =>
+        WriteAsync(updates, [], ct);
+
+    public async Task<string> WriteAsync(
+        IReadOnlyCollection<RelationshipUpdate> updates, IReadOnlyCollection<WritePrecondition> preconditions, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(updates);
+        ArgumentNullException.ThrowIfNull(preconditions);
         // An empty write has no ZedToken to return; callers must not make one.
         if (updates.Count == 0) throw new ArgumentException("A relationship write needs at least one update.", nameof(updates));
 
         var request = new Az.WriteRelationshipsRequest();
         foreach (var update in updates) request.Updates.Add(update.ToProto());
+        foreach (var precondition in preconditions) request.OptionalPreconditions.Add(precondition.ToProto());
 
-        var response = await connection.RunAsync(
-            "WriteRelationships",
-            deadline => connection.Permissions.WriteRelationshipsAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
-            ct).ConfigureAwait(false);
+        Az.WriteRelationshipsResponse response;
+        try
+        {
+            response = await connection.RunAsync(
+                "WriteRelationships",
+                deadline => connection.Permissions.WriteRelationshipsAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
+                ct).ConfigureAwait(false);
+        }
+        catch (AuthorizationUnavailableException ex) when (IsFailedPrecondition(ex))
+        {
+            throw new WritePreconditionFailedException("A precondition of the write did not hold; nothing was written.", ex);
+        }
+
         return TokenOrThrow("WriteRelationships", response.WrittenAt);
     }
+
+    /// <summary>
+    /// The engine answers a precondition that does not hold with <c>FailedPrecondition</c> and this text (observed on
+    /// v1.57.1). The status alone is not enough: it is used for other refusals too.
+    /// </summary>
+    private static bool IsFailedPrecondition(AuthorizationUnavailableException ex) =>
+        ex.InnerException is RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
+        && rpc.Status.Detail.StartsWith("unable to satisfy write precondition", StringComparison.Ordinal);
 
     public Task<IReadOnlyList<Relationship>> ReadAsync(RelationshipFilter filter, CancellationToken ct)
     {

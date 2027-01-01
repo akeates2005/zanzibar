@@ -72,6 +72,12 @@ public abstract record AccessRequirement
     public sealed record Authenticated(string Reason) : AccessRequirement;
 
     /// <summary>
+    /// A team's service, not a user. The route group demands the service scheme; the handler limits the call to the team's
+    /// scope. Only used under <c>/platform</c>, which a test proves.
+    /// </summary>
+    public sealed record ServiceCaller(string Reason) : AccessRequirement;
+
+    /// <summary>
     /// The object is named in the request body, which a filter cannot read without consuming it, so the handler checks
     /// through <see cref="ResourceAccess"/> before doing anything. A test proves each such endpoint refuses.
     /// </summary>

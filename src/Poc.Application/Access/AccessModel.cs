@@ -78,6 +78,11 @@ public sealed class AccessModel
     public bool HasRelation(string type, string relation) =>
         _definitions.TryGetValue(type, out var definition) && definition.Relations.Any(r => r.Name == relation);
 
+    /// <summary>Every type whose <c>parent</c> may be an object of <paramref name="parentType"/>. Ordinal order.</summary>
+    public IReadOnlyList<string> TypesAllowingParent(string parentType) => _definitions.Values
+        .Where(d => d.Relations.Any(r => r.Name == ParentRelation && r.AllowedSubjects.Any(s => s.Type == parentType)))
+        .Select(d => d.Name).Order(StringComparer.Ordinal).ToArray();
+
     private static bool IsResourceDefinition(ReflectedDefinition definition) =>
         definition.Name == PlatformSchema.Type
         || (definition.Relations.Any(r => r.Name == ParentRelation)

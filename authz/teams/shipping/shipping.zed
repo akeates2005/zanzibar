@@ -1,0 +1,11 @@
+// Owned by the shipping team. Appended to ../../schema.zed by scripts/compose-schema.sh; only `shipping/` types go here.
+definition shipping/parcel {
+    relation parent: customer
+    relation courier: user | group#member
+
+    permission admin = parent->admin
+    permission support_view = parent->support_view
+    permission view = courier + admin + support_view
+    permission delete = parent->admin
+    permission manage_access = admin
+}

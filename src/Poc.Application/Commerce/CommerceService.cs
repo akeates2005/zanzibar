@@ -2,6 +2,7 @@ using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Application.Common;
 using Poc.Application.Persistence;
+using Poc.Application.Platform;
 using Poc.Application.Projection;
 using Poc.Application.Queries;
 using Poc.Domain.Commerce;
@@ -15,9 +16,10 @@ namespace Poc.Application.Commerce;
 public sealed record CommandResult<T>(T Value, bool AuthorisationPending);
 
 /// <summary>
-/// Customers, domains, wallets and subscriptions. Commerce never writes tuples and never asks the engine anything: the
-/// endpoint filter has already checked the caller's permission, and structural changes reach the engine only through
-/// the outbox (PRD rule 6). Each structural command saves, then flushes the outbox, and reports whether it all landed.
+/// Customers, domains, wallets and subscriptions. Commerce never writes tuples: the endpoint filter has already checked
+/// the caller's permission, and structural changes reach the engine only through the outbox (PRD rule 6). Each structural
+/// command saves, then flushes the outbox, and reports whether it all landed. The one thing it asks beyond a permission is
+/// whether another team's objects sit under something about to be deleted, which only the engine knows.
 /// </summary>
 public sealed class CommerceService(
     IRepository<Customer> customers,
@@ -27,6 +29,7 @@ public sealed class CommerceService(
     IUnitOfWork unitOfWork,
     IAuthorizationProjector projector,
     ICommerceQueries queries,
+    ChildObjects children,
     TimeProvider time)
 {
     public const string CrossCustomerMove = "cross_customer_move";
@@ -137,7 +140,9 @@ public sealed class CommerceService(
         var entity = await repository.FindAsync(id, ct).ConfigureAwait(false) ?? throw NotFound(resource.Type, id);
         // Deleting an object that still has children is refused, so a child can never outlive the parent its inherited
         // admins come from (PRD: Aggregates and events).
-        if (await queries.HasChildrenAsync(resource, ct).ConfigureAwait(false))
+        // This application's own children are in its database; any other team's are known only to the engine.
+        if (await queries.HasChildrenAsync(resource, ct).ConfigureAwait(false)
+            || await children.AnyAsync(resource, type => !SchemaRequirements.Types.Contains(type), ct).ConfigureAwait(false))
             throw new ConflictException($"{resource.Type} '{id}' still has children and cannot be deleted.");
         raiseDeleted(entity);
         repository.Remove(entity);

@@ -21,5 +21,8 @@ public static class CustomerSchema
         public const string ManageAccess = "manage_access";
         public const string CreateDomain = "create_domain";
         public const string CreateGroup = "create_group";
+
+        /// <summary>Any team's object directly under a customer, so a new type needs no permission of its own.</summary>
+        public const string CreateChild = "create_child";
     }
 }

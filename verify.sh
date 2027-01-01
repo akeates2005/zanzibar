@@ -39,6 +39,16 @@ done
 (( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/validation.yaml"
 pass "zed validate: schema + every *validation.yaml (all 70 PRD matrix cells present and passing)"
 
+stage "Schema: team files, composed with the platform schema"
+COMPOSED="$(mktemp -d)"
+bash scripts/compose-schema.sh "$COMPOSED/composed.zed" || fail "compose-schema.sh"
+for rules in authz/teams/*/validation.yaml; do
+  cp "$rules" "$COMPOSED/validation.yaml"
+  zed validate --fail-on-warn "$COMPOSED/validation.yaml" || fail "$rules"
+done
+rm -rf "${COMPOSED:?}"
+pass "zed validate: every team's validation.yaml against the composed schema"
+
 stage "Schema: loads into a live SpiceDB"
 SMOKE_PORT="${VERIFY_SPICEDB_PORT:-50061}"; SMOKE_METRICS="${VERIFY_SPICEDB_METRICS_PORT:-9091}"
 SMOKE_KEY="verify-smoke-key"; SMOKE_STATE="$(mktemp -d)"
@@ -143,7 +153,7 @@ stage "Test hygiene: no engine, API or issuer processes left behind"
 # Test engines are started with --metrics-enabled=false (the dev helper keeps metrics on), so any survivor is a test leak.
 # The end-to-end stack is identified by its fixed ports and project names.
 # Anchored to the executable (the command line must start with it), so a shell whose text merely mentions these names never matches.
-leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer)\.dll' || true)"
+leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer|Poc\.Shipping)\.dll' || true)"
 if [[ -n "$leaks" ]]; then
   printf '%s\n' "$leaks" | cut -c1-160
   fail "the test run left SpiceDB, API or issuer processes running"

@@ -65,6 +65,39 @@ builder.Services
             },
         };
     });
+// ---- A team's service calling as itself: the same issuer and keys, its own audience and its own claim ------------
+var serviceAudience = config["Authentication:ServiceAudience"] ?? ServiceAuthentication.DefaultAudience;
+if (serviceAudience == audience)
+    throw new InvalidOperationException("Authentication:ServiceAudience must differ from Authentication:Audience, which is what keeps the two kinds of token apart.");
+builder.Services
+    .AddAuthentication()
+    .AddJwtBearer(ServiceAuthentication.Scheme, options =>
+    {
+        options.Authority = authority;
+        options.Audience = serviceAudience;
+        if (config["Authentication:MetadataAddress"] is { Length: > 0 } metadataAddress) options.MetadataAddress = metadataAddress;
+        options.RequireHttpsMetadata = config.GetValue("Authentication:RequireHttpsMetadata", true);
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            RequireSignedTokens = true,
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (ServiceAuthentication.TeamOf(pocOptions, context.Principal?.FindFirst(ServiceAuthentication.ClientIdClaim)?.Value) is null)
+                    context.Fail("The token does not name a registered service.");
+                return Task.CompletedTask;
+            },
+        };
+    });
 builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -155,8 +188,10 @@ builder.Services.AddOpenApi(o =>
     });
     o.AddOperationTransformer((operation, context, _) =>
     {
-        // Every /api operation can answer with an RFC 9457 problem; describe it so generated clients can type their errors.
-        if (context.Description.RelativePath?.StartsWith("api/", StringComparison.Ordinal) != true) return Task.CompletedTask;
+        // Every /api and /platform operation can answer with an RFC 9457 problem; describe it so generated clients can type their errors.
+        var path = context.Description.RelativePath;
+        if (path?.StartsWith("api/", StringComparison.Ordinal) != true && path?.StartsWith("platform/", StringComparison.Ordinal) != true)
+            return Task.CompletedTask;
         var problem = new OpenApi.OpenApiMediaType { Schema = new OpenApi.OpenApiSchemaReference("Problem", context.Document) };
         operation.Responses ??= [];
         foreach (var (status, text) in new[]
@@ -205,12 +240,16 @@ AccessEndpoints.Map(api);
 GroupEndpoints.Map(api);
 SystemEndpoints.Map(api);
 
+// Everything under /platform requires a registered service's token, and never a user's.
+PlatformEndpoints.Map(app.MapGroup(PlatformEndpoints.Prefix)
+    .RequireAuthorization(policy => policy.AddAuthenticationSchemes(ServiceAuthentication.Scheme).RequireAuthenticatedUser()));
+
 SystemEndpoints.MapHealth(app);
 app.MapOpenApi().AllowAnonymous().WithMetadata(new AccessRequirement.Anonymous("The API description contains no data."));
 
 if (serveClient)
 {
-    app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|api$|health|openapi/).*)}", "index.html").AllowAnonymous()
+    app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|api$|platform/|platform$|health|openapi/).*)}", "index.html").AllowAnonymous()
         .WithMetadata(new AccessRequirement.Anonymous("The built client's entry page: static, no data."));
 }
 

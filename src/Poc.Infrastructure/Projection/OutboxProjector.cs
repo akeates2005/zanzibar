@@ -102,13 +102,21 @@ public sealed partial class OutboxProjector(
             {
                 string? token = null;
                 if (plan.Updates.Count > 0)
-                    token = await tuples.WriteAsync(plan.Updates, ct).ConfigureAwait(false);
+                    token = await tuples.WriteAsync(plan.Updates, plan.Preconditions, ct).ConfigureAwait(false);
                 foreach (var filter in plan.Deletes)
                     token = await tuples.DeleteAsync(filter, ct).ConfigureAwait(false);
 
                 if (token is not null) await stamps.StampAsync(plan.Target, token, ct).ConfigureAwait(false);
                 if (domainEvent is SubscriptionCreated created) await policy.ApplyAsync(created, ct).ConfigureAwait(false);
 
+                await MarkProcessedAsync(factory, message.Sequence, ct).ConfigureAwait(false);
+                processed++;
+            }
+            catch (WritePreconditionFailedException)
+            {
+                // The object already has a parent (a replay, or a competing registration), or its parent has gone. Nothing
+                // was written and nothing ever should be, so the message is done; the caller reads the engine to see which.
+                LogNotApplied(message.Sequence, message.Type);
                 await MarkProcessedAsync(factory, message.Sequence, ct).ConfigureAwait(false);
                 processed++;
             }
@@ -170,6 +178,9 @@ public sealed partial class OutboxProjector(
         else
             await query.ExecuteUpdateAsync(s => s.SetProperty(m => m.LastError, text), ct).ConfigureAwait(false);
     }
+
+    [LoggerMessage(EventId = 22, Level = LogLevel.Warning, Message = "Outbox message {Sequence} ({Type}) was not applied: its precondition did not hold")]
+    private partial void LogNotApplied(long sequence, string type);
 
     [LoggerMessage(EventId = 20, Level = LogLevel.Warning, Message = "Outbox flush paused: engine unavailable at message {Sequence} ({Type}); will retry")]
     private partial void LogEngineUnavailable(long sequence, string type);

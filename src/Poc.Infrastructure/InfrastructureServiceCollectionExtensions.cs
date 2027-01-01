@@ -56,6 +56,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<AccessQueryService>();
         services.AddScoped<AccessService>();
         services.AddScoped<DefaultGrantPolicy>();
+        services.AddSingleton<Poc.Application.Platform.TeamAccessService>();
+        services.AddSingleton<IObjectOutbox, EfObjectOutbox>();
+        services.AddSingleton<Poc.Application.Platform.ChildObjects>();
+        services.AddSingleton<Poc.Application.Platform.TeamObjectService>();
 
         services.AddSingleton<ReconciliationService>();
         services.AddSingleton<ReconciliationRunner>();

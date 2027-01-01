@@ -811,3 +811,59 @@ Specified and planned as the OpenSpec change `deploy-schema-safely`, whose desig
 
 **Not verified:** a SpiceDB with a durable datastore or several nodes, a schema shared with a real second team, TLS to SpiceDB,
 and running the command from GitHub or in Docker (D3, D7).
+
+## Second team slice: shipping and parcels (2027-01-01; NEXT-STEPS 6, first part of 7)
+
+The plan and reasoning are in `openspec/changes/add-shipping-team-slice/design.md`.
+
+**Andrew's choices**
+- A parcel's parent is a customer only, so there are no cross-team references.
+- A team's service calls with its own service token and names the user; the platform trusts it within the team's scope.
+- Registrations go through the platform's outbox and projector, so the projector stays the only writer of structural tuples
+  and the PRD's wording stands.
+- A parcel the platform has not taken yet cannot be deleted; the answer is not found.
+
+**Decisions**
+- Service endpoints are `/platform/v1/{check,lookup,objects}` in `Poc.Api`. A service token has its own audience
+  (`poc-platform`) and a `client_id` claim, so neither kind of token is accepted where the other is expected.
+- A team is registered in configuration (`Poc:Teams:<namespace>:ClientId`). It stands in for the ownership registry.
+- The projector registers with two preconditions: the object has no parent, and the parent still has one. On SpiceDB
+  v1.57.1 a failed precondition is `FailedPrecondition` with the text "unable to satisfy write precondition", and "must not
+  match" also refuses an identical repeat.
+- `customer#create_child = admin` is one generic permission for any team's child objects. No matrix cell changed.
+- A customer is not deleted while another team's object is under it. Commerce now asks the engine and the outbox as well as
+  the database.
+- A team's schema is `authz/teams/<team>/`, appended to the platform schema by `scripts/compose-schema.sh`. `verify.sh`
+  validates each team's file against the result.
+- `Poc.Platform.Client` has no dependencies. Anything short of a complete answer is `PlatformUnavailableException`.
+
+**Where a real team would be stuck, or would copy platform code**
+- Onboarding needs the platform team: a schema file in this repository, a configuration entry and a restart of the API.
+- Shipping accepts the platform's user tokens (audience `poc-api`), so it holds tokens it could send to the platform's user
+  API. A real deployment needs an audience per service.
+- The only service token source is the stub issuer, which asks for no secret.
+- Shipping wrote its own token validation, its own copy of the user-id claim name, its own "not found, then forbidden"
+  checks, its own mapping of "no answer" to 503, and its own outbox with ordering and pending replies.
+- The client library is a project reference. It has no package or version.
+- A team has no way to test without the whole platform: shipping's tests start the platform's API, issuer and engine.
+- Grants on a team's objects go through the platform's user API. The service API cannot grant.
+
+**Known limits**
+- A customer deletion and a registration in the same moment can both succeed and leave an orphan.
+- A registration answered 202 that later fails its precondition is logged and dropped. The object never appears, and nothing
+  tells the service.
+- Registrations and removals are not audited.
+- A demo-mode start or reset wipes parcels' tuples, and shipping has no way to send them again.
+- Deploying `authz/schema.zed` alone onto an engine that holds parcels is refused; with none it silently removes the type.
+
+**Timing failures in the tests**
+- With the new tests and one test per CPU thread (12), the integration suite failed now and then with `DeadlineExceeded` on an
+  engine call. The integration project now runs at `0.66x` threads (`xunit.runner.json`). Six capped runs passed, against two
+  failures in six uncapped runs. That is a small sample. Three more capped runs in a row and three suites at once passed.
+- `An_engine_that_never_answers_hits_the_deadline_and_throws` overran its time limit once in five runs of `main` without this
+  change, so it was flaky before.
+- `The_platform_lists_every_customer_to_its_admin_and_to_support` failed once during this work. The message was not kept, and
+  it has not recurred.
+
+**Not verified:** service tokens from B2C or another real identity provider, TLS between the services, Postgres, more than
+one instance of either service, and Docker (D3, D7). Shipping has no Dockerfile.

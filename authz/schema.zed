@@ -33,6 +33,7 @@ definition customer {
     permission manage_access = admin
     permission create_domain = admin
     permission create_group = admin
+    permission create_child = admin
 }
 
 definition commerce/domain {

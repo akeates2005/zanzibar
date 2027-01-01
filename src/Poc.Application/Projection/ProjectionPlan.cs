@@ -4,6 +4,7 @@ using Poc.Application.Authorization.Schema;
 using Poc.Domain.Commerce;
 using Poc.Domain.Common;
 using Poc.Domain.Directory;
+using Poc.Domain.Platform;
 
 namespace Poc.Application.Projection;
 
@@ -15,7 +16,11 @@ namespace Poc.Application.Projection;
 public sealed record ProjectionPlan(
     ResourceRef Target,
     IReadOnlyList<RelationshipUpdate> Updates,
-    IReadOnlyList<RelationshipFilter> Deletes);
+    IReadOnlyList<RelationshipFilter> Deletes)
+{
+    /// <summary>What must hold for <see cref="Updates"/> to be written; when it does not, the message is done and nothing is written.</summary>
+    public IReadOnlyList<WritePrecondition> Preconditions { get; init; } = [];
+}
 
 /// <summary>Maps domain events to structural tuples (PRD: Tuple lifecycle). Pure, so it is unit-tested without an engine.</summary>
 public static class EventTupleMapper
@@ -43,6 +48,8 @@ public static class EventTupleMapper
             WalletDeleted e => DeleteAllFor(Res(WalletSchema.Type, e.WalletId)),
             SubscriptionDeleted e => DeleteAllFor(Res(SubscriptionSchema.Type, e.SubscriptionId)),
             GroupDeleted e => DeleteGroup(e, model),
+            ObjectRegistered e => Register(e, model),
+            ObjectRemoved e => DeleteAllFor(Res(e.ObjectType, e.ObjectId)),
             _ => throw new NotSupportedException($"No tuple mapping exists for domain event {domainEvent.GetType().Name}."),
         };
     }
@@ -60,6 +67,23 @@ public static class EventTupleMapper
         var from = new Relationship(wallet, WalletSchema.Relations.Parent, new SubjectRef(DomainSchema.Type, e.FromDomainId));
         var to = new Relationship(wallet, WalletSchema.Relations.Parent, new SubjectRef(DomainSchema.Type, e.ToDomainId));
         return new ProjectionPlan(wallet, [RelationshipUpdate.Delete(from), RelationshipUpdate.Touch(to)], []);
+    }
+
+    /// <summary>
+    /// Another team's object takes its place only if it has none yet and its parent still has one, both checked by the
+    /// engine in the same transaction as the write.
+    /// </summary>
+    private static ProjectionPlan Register(ObjectRegistered e, AccessModel model)
+    {
+        var plan = Create(Res(e.ObjectType, e.ObjectId), AccessModel.ParentRelation, Res(e.ParentType, e.ParentId));
+        var preconditions = new List<WritePrecondition>
+        {
+            WritePrecondition.Absent(new RelationshipFilter(e.ObjectType, e.ObjectId, AccessModel.ParentRelation)),
+        };
+        // platform:main has no parent of its own and always exists.
+        if (model.HasRelation(e.ParentType, AccessModel.ParentRelation))
+            preconditions.Add(WritePrecondition.Exists(new RelationshipFilter(e.ParentType, e.ParentId, AccessModel.ParentRelation)));
+        return plan with { Preconditions = preconditions };
     }
 
     /// <summary>Every relationship where the object is the resource. Deletion with children is refused earlier (409).</summary>

@@ -59,7 +59,7 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
   broken the build on an unchanged target before (SDK 10 with net9, CA1873). The SessionStart hook warns when the SDK
   is newer than the target.
 - Web (in `web/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api`, `npx playwright test`.
-- Ports: API 5080, issuer 5090, Vite 5173, SpiceDB 50051; verify uses 50061/9091 and e2e uses 9092.
+- Ports: API 5080, shipping 5081, issuer 5090, Vite 5173, SpiceDB 50051; verify uses 50061/9091 and e2e uses 9092.
 
 ## Hard rules (each cost real time; LESSONS.md section 5)
 
@@ -69,7 +69,7 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
   each pattern only if it matches an expected count taken from an independent `grep -o`, and writes nothing otherwise.
   Review the full diff, then search for what the patterns missed (a wildcard `type:*` was missed the first time).
 - Never `pkill -f`/`pgrep -f` with an unanchored pattern; it matches your own shell. Kill by PID. The processes are named
-  `Poc.Api` and `Poc.DevIssuer`, not `dotnet`.
+  `Poc.Api`, `Poc.DevIssuer` and `Poc.Shipping`, not `dotnet`.
 - `rm -rf` only on `"${VAR:?}"` or a literal project path.
 - Filter long output to failures. Silence the stdout of helper processes (SpiceDB's request log buries the real error).
   For repeated or load runs, save each run's full output to a file and grep the files: a filtered pipe loses the message.

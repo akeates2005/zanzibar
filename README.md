@@ -59,6 +59,37 @@ then `/api` answers 503. `curl http://localhost:5080/health` says when it is rea
 
 Stop with `Ctrl-C` in each terminal and `scripts/spicedb-local.sh stop`.
 
+### A second team's service: shipping
+
+`src/Poc.Shipping` is another team's service. It keeps its own parcels and asks the platform every question about who may do
+what; the only platform code it references is `src/Poc.Platform.Client`. To run it beside the platform, start SpiceDB and the
+issuer as above, then:
+
+```bash
+# 3. the API, with the shipping team's type added to the schema and its service registered
+scripts/compose-schema.sh /tmp/zanzibar-composed.zed
+export Poc__SpiceDb__PresharedKey=zanzibar-dev-only-key
+export Poc__SchemaPath=/tmp/zanzibar-composed.zed          # must be absolute
+export Poc__Teams__shipping__ClientId=shipping-service
+dotnet run --project src/Poc.Api
+
+# 5. shipping, on :5081
+dotnet run --project src/Poc.Shipping
+```
+
+Alice, as Acme's administrator, can then create a parcel with their own token:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:5090/dev/token -H 'Content-Type: application/json' -d '{"userId":"alice"}' | jq -r .accessToken)
+curl -i -X POST http://localhost:5081/parcels -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"customerId":"acme","description":"A box of laptops"}'
+curl -s http://localhost:5081/parcels -H "Authorization: Bearer $TOKEN"
+```
+
+A courier is granted on one parcel through the platform, by someone who manages it:
+`PUT /api/access/grants?type=shipping%2Fparcel&id={id}` with `{"relation":"courier","subject":{"type":"user","id":"frank"}}`.
+A request answers **202** while the platform has not applied a change, and **503** when the platform cannot answer.
+
 ### Docker Compose (written, not yet run)
 
 ```bash
@@ -242,6 +273,9 @@ Everything environment-specific comes from configuration (environment variables 
 | `Poc__SpiceDb__PresharedKey` | **Required.** SpiceDB key. No default in the API; Compose and the dev helper supply a development one. |
 | `Poc__SpiceDb__Endpoint` | SpiceDB gRPC address (default `http://localhost:50051`). |
 | `Poc__SpiceDb__AllowInsecureTransport` | Permit plain HTTP to SpiceDB (local and private networks only). |
+| `Poc__SchemaPath` | Schema written at start-up in demo mode (default `authz/schema.zed`). |
+| `Poc__Teams__<namespace>__ClientId` | Registers another team's service: the `client_id` of its token. None by default. |
+| `Authentication__ServiceAudience` | Expected audience of service tokens on `/platform/v1` (default `poc-platform`). |
 | `Poc__StartupMode` | `Demo` (default) wipes and reseeds on every start; `Preserve` keeps the data it finds. |
 | `Poc__DatabasePath` | Absolute path of the database file. **Required** in preserve mode, refused in demo mode. |
 | `Authentication__Authority` | **Required.** The issuer tokens name. |
@@ -268,12 +302,15 @@ that the database and the engine agree.
 ## Layout
 
 ```
-authz/            schema.zed, validation.yaml (the matrix) and roles.validation.yaml (rules the matrix has no user for)
+authz/            schema.zed, validation.yaml (the matrix), roles.validation.yaml (rules the matrix has no user for) and
+                  teams/ (one folder for each other team's types)
 src/Poc.Domain    aggregates and events, references nothing
 src/Poc.Application   use cases, ports, permission constants
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery
 src/Poc.Api       endpoints, authentication, the enforcement filter
 src/Poc.DevIssuer the stub token issuer
+src/Poc.Platform.Client   what a team's service uses to call the platform
+src/Poc.Shipping  a second team's service: parcels
 web/              the React client, its generated API types, and the Playwright journeys
 tests/            unit + architecture tests, and integration tests against a real SpiceDB
 scripts/          the dev SpiceDB helper, the published-build runner, the Compose checks

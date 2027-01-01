@@ -9,6 +9,8 @@ namespace Poc.DevIssuer;
 
 public sealed record TokenRequest(string? UserId);
 
+public sealed record ServiceTokenRequest(string? ClientId);
+
 public static class DevIssuerApp
 {
     private static readonly string[] SigningAlgorithms = ["RS256"];
@@ -33,6 +35,8 @@ public static class DevIssuerApp
         var audience = builder.Configuration["Issuer:Audience"] ?? throw new InvalidOperationException("Issuer:Audience is not configured.");
         var lifetime = TimeSpan.FromMinutes(builder.Configuration.GetValue("Issuer:TokenLifetimeMinutes", 60));
         var webOrigin = builder.Configuration["Issuer:WebOrigin"] ?? "http://localhost:5173";
+        var serviceAudience = builder.Configuration["Issuer:ServiceAudience"] ?? "poc-platform";
+        var serviceClients = builder.Configuration.GetSection("Issuer:ServiceClients").Get<string[]>() ?? [];
 
         if (string.IsNullOrEmpty(builder.Configuration["urls"])) builder.WebHost.UseUrls(DefaultUrl);
 
@@ -71,6 +75,17 @@ public static class DevIssuerApp
             return factory.IssueForUser(request.UserId) is { } issued
                 ? Results.Json(new { accessToken = issued.Token, expiresAt = issued.ExpiresAt, userId = request.UserId })
                 : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: $"No seeded user '{request.UserId}'.");
+        });
+
+        // No client secret, as there is no user password above: this stub runs in Development only.
+        app.MapPost("/dev/service-token", (ServiceTokenRequest request) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.ClientId))
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "clientId is required.");
+            if (!serviceClients.Contains(request.ClientId, StringComparer.Ordinal))
+                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: $"No service client '{request.ClientId}'.");
+            var issued = factory.IssueForService(request.ClientId, serviceAudience);
+            return Results.Json(new { accessToken = issued.Token, expiresAt = issued.ExpiresAt, clientId = request.ClientId });
         });
 
         return app;

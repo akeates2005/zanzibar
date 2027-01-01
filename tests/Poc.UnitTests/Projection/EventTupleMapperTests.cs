@@ -4,6 +4,7 @@ using Poc.Application.Projection;
 using Poc.Domain.Commerce;
 using Poc.Domain.Common;
 using Poc.Domain.Directory;
+using Poc.Domain.Platform;
 using Poc.Infrastructure.Persistence;
 using Poc.UnitTests.Authorization;
 
@@ -110,6 +111,28 @@ public sealed class EventTupleMapperTests
     public void GroupDeleted_before_the_model_is_loaded_is_refused_rather_than_leaving_grants_behind()
     {
         Assert.Throws<InvalidOperationException>(() => EventTupleMapper.Map(new GroupDeleted("uk-it"), AccessModel.Empty));
+    }
+
+    [Fact]
+    public void A_registered_object_is_written_only_while_it_has_no_parent_and_its_parent_still_has_one()
+    {
+        var plan = Map(new ObjectRegistered("shipping/parcel", "p1", "customer", "acme"));
+
+        Assert.Equal(["shipping/parcel:p1#parent@customer:acme"], plan.Updates.Select(u => u.Relationship.ToString()));
+        Assert.Equal(
+            [
+                WritePrecondition.Absent(new RelationshipFilter("shipping/parcel", "p1", "parent")),
+                WritePrecondition.Exists(new RelationshipFilter("customer", "acme", "parent")),
+            ],
+            plan.Preconditions);
+    }
+
+    [Fact]
+    public void The_platform_has_no_parent_to_require()
+    {
+        var plan = Map(new ObjectRegistered("shipping/parcel", "p1", "platform", "main"));
+
+        Assert.Equal([WritePrecondition.Absent(new RelationshipFilter("shipping/parcel", "p1", "parent"))], plan.Preconditions);
     }
 
     [Fact]

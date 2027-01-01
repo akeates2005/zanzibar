@@ -1,0 +1,30 @@
+# The shipping team's rules, checked against the composed schema (verify.sh, "Schema: team files").
+schemaFile: composed.zed
+relationships: |-
+  platform:main#administrator@user:platform-admin
+  platform:main#support@user:support
+  customer:one#parent@platform:main
+  customer:two#parent@platform:main
+  customer:one#administrator@user:one-admin
+  customer:one#viewer@user:one-viewer
+  customer:two#administrator@user:two-admin
+  shipping/parcel:p1#parent@customer:one
+  shipping/parcel:p1#courier@user:courier
+assertions:
+  assertTrue:
+    - "customer:one#create_child@user:one-admin"
+    - "customer:one#create_child@user:platform-admin"
+    - "shipping/parcel:p1#view@user:courier"
+    - "shipping/parcel:p1#view@user:one-admin"
+    - "shipping/parcel:p1#view@user:support"
+    - "shipping/parcel:p1#delete@user:one-admin"
+    - "shipping/parcel:p1#manage_access@user:one-admin"
+  assertFalse:
+    - "customer:one#create_child@user:one-viewer"
+    - "customer:one#create_child@user:two-admin"
+    - "customer:one#create_child@user:support"
+    - "shipping/parcel:p1#view@user:one-viewer"
+    - "shipping/parcel:p1#view@user:two-admin"
+    - "shipping/parcel:p1#delete@user:courier"
+    - "shipping/parcel:p1#delete@user:support"
+    - "shipping/parcel:p1#manage_access@user:courier"

@@ -17,4 +17,7 @@
     <Using Include="Xunit" />
     <None Include="..\..\authz\schema.zed" Link="authz\schema.zed" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Poc.Platform.Client\Poc.Platform.Client.csproj" />
+  </ItemGroup>
 </Project>
