@@ -38,8 +38,8 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 ## Words for status
 
 - **Accepted:** the PRD's exit criterion passed as written inside `./verify.sh`.
-- **Complete except Dn:** built and green, but a criterion is unmet or unverified. Phases 5 and 6 are in this state
-  (D3, D7: Compose has not run from a clean clone; CI will prove it). Never call the project or a phase "complete" while a D-item it touches is open.
+- **Complete except Dn:** built and green, but a criterion is unmet or unverified. Phases 5 and 6 were in this state
+  until CI proved Compose from a clean checkout (D3, D6, D7; 2027-01-01). Never call the project or a phase "complete" while a D-item it touches is open.
 - Every report states what was **not** verified next to what was.
 
 ## Claims

@@ -204,9 +204,8 @@ instead of rebuilding. `bootstrap-admin` gives an empty system its first adminis
 ### 1.9 Deployment
 
 - Locally: four processes (SpiceDB, issuer, API, Vite); see `README.md`.
-- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). **Not verified:** Compose
-  has run once, with a certificate workaround, but not from a clean clone (D3, D7), so phases 5 and 6 are complete except
-  D3/D7, not accepted.
+- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). CI builds and runs it from
+  a clean checkout on every push, and runs the browser journeys against it (D3, D6, D7).
 
 ---
 
@@ -384,7 +383,7 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 |---|---|---|
 | **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. The multi-team pipeline is Proposed (steps 2.2 and 7) |
 | **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
-| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Decided 2026-11-29, not built:** the write gateway refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
+| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Rules built 2027-01-01 (`StructuralRules.cs`), not enforced, because the write gateway is not built:** it refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
 | **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
 | **In-memory stores** | The app database is SQLite: in memory in demo mode, one file in preserve mode (`src/Poc.Infrastructure/Persistence/PocDatabase.cs`). SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
@@ -432,7 +431,6 @@ flowchart TB
 
 **Not verified:**
 
-- **Docker Compose from a clean clone** (D3, D7). It has run once, with a certificate workaround.
 - No browser test opens the Access page for another team's type, or for an id that contains `/`, `|`, `+` or `=`.
 - Behaviour on Postgres or CockroachDB. Note that CockroachDB's docs say `fully_consistent` does not guarantee
   read-after-write there (as recorded in `NEXT-STEPS.md`).

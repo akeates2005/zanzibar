@@ -7,7 +7,7 @@ the D8 section of `DECISIONS.md`. This file says *what* and *why*; `DECISIONS.md
 
 - **The PoC is built and green.** `./verify.sh` passes 12 stages at commit `69cf107`. A clean clone passed on the same
   code just before the last `DECISIONS.md` notes were added. Phases 1-4 are accepted, with the agreed deviations D2
-  and D4 (D1 was resolved on 2026-11-20); phases 5 and 6 are **complete except D3/D7**, because Docker has never run here.
+  and D4 (D1 was resolved on 2026-11-20); phases 5 and 6 met their Compose criteria in CI on 2027-01-01 (D3, D6, D7).
 - **Direction (Andrew's working assumptions, 2026-11-15):** the PoC grows into a reusable authorisation layer for several
   .NET app teams that serve the same customers. One shared SpiceDB; a platform team owns `user`, `platform`, `customer`,
   `group`, every grant and a central Access Management service; app teams own their resource types and get NuGet
@@ -34,9 +34,9 @@ the D8 section of `DECISIONS.md`. This file says *what* and *why*; `DECISIONS.md
 
 ## The plan, in order
 
-### 1. CI on GitHub Actions: In progress (agreed 2027-01-01), the enabler
+### 1. CI on GitHub Actions: Done (2027-01-01), the enabler
 
-Written and rehearsed in a cloud container (`DECISIONS.md`, "CI on GitHub Actions"). It still has to be pushed and go green.
+Both jobs are green, which resolved D3, D6 and D7. See `DECISIONS.md`, "CI on GitHub Actions".
 
 Run `./verify.sh` on every push, plus a job that runs `docker compose up --build` from a clean checkout and waits for
 `/health`. This finally tests D3 and D7 (the only acceptance criteria never verified), and gives later steps a place with
@@ -75,7 +75,10 @@ Nothing is left to build. `DECISIONS.md` has the result, from "Access model read
 
 Nothing is left to build. See `DECISIONS.md`, "Steps 3 and 4 finished".
 
-### 5. Cross-team references across customers: Decided (2026-11-29), not built
+### 5. Cross-team references across customers: rules built (2027-01-01), not enforced until step 7
+
+`src/Poc.Application/Access/StructuralRules.cs` holds the rules below, tested on a real engine. Nothing calls it until the
+platform service exists. See `DECISIONS.md`, "Same-customer rules built".
 
 Proven on 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, is viewable by C1's
 administrator through `payer->spend`. SpiceDB does not prevent this; each team's schema decides it.
