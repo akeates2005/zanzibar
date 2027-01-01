@@ -101,9 +101,11 @@ definition commerce/wallet {
 - **Groups** are owned by a customer or by the platform, and can be nested (`group#member`).
 - **Application code checks permissions, never relations.** Relations appear in exactly two places: the projector and
   the grant commands (`PRD.md:91`).
-- `authz/validation.yaml` holds the seed tuples and the expected-access matrix (88 assertions), run with `zed validate`
+- `authz/schema.zed` is compiled from `authz/core/` (the shared types) and `authz/teams/<team>/` (each team's own).
+  `verify.sh` fails when it is out of date. `CODEOWNERS` names who reviews each part.
+- `authz/core/validation.yaml` holds the seed tuples and the expected-access matrix (88 assertions), run with `zed validate`
   inside `verify.sh`. The matrix may not change without Andrew's agreement (PRD rule 4).
-  `authz/roles.validation.yaml` holds rules that the matrix has no user for.
+  `authz/teams/commerce/validation.yaml` holds rules that the matrix has no user for.
 
 Three rules can't be written in a Zanzibar schema, so the service enforces them in code (`PRD.md:194-200`):
 
@@ -232,7 +234,9 @@ definition shipping/parcel {
 This example is the type used in `tests/Poc.IntegrationTests/Api/NewTeamTypeTests.cs:18-24`. That test shows such a type
 working through the Access endpoints with **no C# for it anywhere**.
 
-Add your types' expected access to `validation.yaml`, so `zed validate` checks the matrix.
+Put your types in `authz/teams/<team>/<team>.zed`, import that file in `authz/root.zed`, and compile
+(`zed schema compile authz/root.zed --out authz/schema.zed`). Add your types' expected access to `validation.yaml` in the same
+folder, with the line `schemaFile: ../../schema.zed`, so `zed validate` checks it.
 
 ### 2.2 Declare the permission on every endpoint
 

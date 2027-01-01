@@ -58,6 +58,8 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 - Full gate: `./verify.sh` (the only definition of passing). It takes minutes, so run it with `run_in_background`
   and wait for the notification. Never use `sleep` to wait.
 - Build: `dotnet build Poc.sln -c Release --nologo -v quiet`. Format: `dotnet format Poc.sln`.
+- Schema: edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, then `zed schema compile authz/root.zed --out
+  authz/schema.zed`, and commit both. `authz/schema.zed` is generated; `verify.sh` fails when it is out of date.
 - One test class: `dotnet test tests/Poc.IntegrationTests -c Release --filter 'FullyQualifiedName~X'`. Use
   `--no-build` only chained after a successful `dotnet build ... &&` (the hook enforces this). Never pipe the build
   into `grep` before the `&&`: the `&&` then tests grep's exit, and `grep " error "` succeeds when the build fails.

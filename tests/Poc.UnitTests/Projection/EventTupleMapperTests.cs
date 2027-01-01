@@ -88,7 +88,7 @@ public sealed class EventTupleMapperTests
             "customer:*#*@group:uk-it#member",
             "group:*#*@group:uk-it#member",
             "platform:*#*@group:uk-it#member",
-        ], Deletes(plan));
+        ], Deletes(plan).Where(d => SchemaModel.IsApplicationType(d[..d.IndexOf(':', StringComparison.Ordinal)])));
     }
 
     [Fact]

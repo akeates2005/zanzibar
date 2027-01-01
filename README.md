@@ -5,7 +5,7 @@ domain, wallet or subscription is decided by [SpiceDB](https://authzed.com/spice
 to show that a hierarchy, inheritance, groups and nested groups, isolation between customers, and instant revocation can all
 be expressed in one small schema and kept correct by tests that run against the real engine.
 
-- **Engine:** SpiceDB (memory datastore) with one schema, `authz/schema.zed`.
+- **Engine:** SpiceDB (memory datastore) with one schema, `authz/schema.zed`, compiled from a shared part and one folder per team.
 - **API:** .NET 10 modular monolith, ASP.NET Core minimal APIs, SQLite in memory through EF Core.
 - **Client:** React 19, TypeScript (strict), Vite, TanStack Query, React Router, Mantine.
 - **Sign-in:** a stub token issuer that publishes OIDC discovery and keys, so the API validates tokens exactly as it would
@@ -98,7 +98,7 @@ platform
 | **grace** | administrator of Globex | the other customer: complete isolation |
 | **frank** | nothing | the empty state |
 
-The acceptance test for the whole build is this table: `authz/validation.yaml` asserts all 70 cells of the access matrix and
+The acceptance test for the whole build is this table: `authz/core/validation.yaml` asserts all 70 cells of the access matrix and
 `zed validate` proves them before any application code runs.
 
 ## A ten-minute demonstration
@@ -197,9 +197,10 @@ dotnet run --project src/Poc.Api
 
 If step 2 is interrupted, run the same command again. It refuses a system that already holds data.
 
-**Changing the schema.** Run `deploy-schema` again with the new file. It needs `zed` on the PATH, and works in this order:
+**Changing the schema.** Edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, never `authz/schema.zed`, and compile:
+`zed schema compile authz/root.zed --out authz/schema.zed`. Then run `deploy-schema` again with the new file. It needs `zed` on the PATH, and works in this order:
 
-1. It runs every `*validation.yaml` beside the schema, and refuses a schema that fails one or that lacks something the
+1. It runs every `*validation.yaml` beside the schema or in a folder below it, and refuses a schema that fails one or that lacks something the
    application uses. Nothing overrides these two refusals.
 2. It lists every difference from the live schema. New types, relations, permissions and caveats are safe and deploy
    straight away, unless a rule already points at the new name.
@@ -265,7 +266,9 @@ that the database and the engine agree.
 ## Layout
 
 ```
-authz/            schema.zed, validation.yaml (the matrix) and roles.validation.yaml (rules the matrix has no user for)
+authz/            schema.zed, compiled from root.zed, which imports the two parts below
+  core/           the platform's shared types, the matrix (validation.yaml) and the permissions teams may build on (contract.yaml)
+  teams/<team>/   a team's types, its own rules (validation.yaml) and its ownership entry (team.yaml)
 src/Poc.Domain    aggregates and events, references nothing
 src/Poc.Application   use cases, ports, permission constants
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery

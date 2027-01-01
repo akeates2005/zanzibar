@@ -24,9 +24,13 @@ public sealed partial class SchemaModel
     /// The types this application has constants for, in ordinal order: its own (<c>commerce/</c>) and the shared ones, which
     /// have no prefix. A type under any other prefix belongs to another team, and this application needs no C# for it.
     /// </summary>
-    public IReadOnlyList<string> ApplicationTypes => Types.Keys
-        .Where(name => !name.Contains('/') || name.StartsWith("commerce/", StringComparison.Ordinal))
-        .Order(StringComparer.Ordinal).ToList();
+    public IReadOnlyList<string> ApplicationTypes => Types.Keys.Where(IsApplicationType).Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// Tests run against the whole composed schema, and use this where they fix a list of types: another team adding a type
+    /// must not fail this application's tests.
+    /// </summary>
+    public static bool IsApplicationType(string name) => !name.Contains('/') || name.StartsWith("commerce/", StringComparison.Ordinal);
 
     /// <summary>Every definition with its relations' allowed subjects and its permissions, in file order.</summary>
     public IReadOnlyList<ReflectedDefinition> Definitions { get; }

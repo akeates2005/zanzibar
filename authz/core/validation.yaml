@@ -1,7 +1,7 @@
-# Phase 1 exit criterion: `zed validate authz/validation.yaml` must pass.
+# Phase 1 exit criterion: `zed validate authz/core/validation.yaml` must pass.
 # Seed tuples and the 10 x 7 expected-access matrix are taken verbatim from PRD.md.
 # The matrix assertions must not be edited without Andrew's agreement (PRD rule 4).
-schemaFile: schema.zed
+schemaFile: ../schema.zed
 relationships: |-
   platform:main#administrator@user:priya
   platform:main#support@group:support-team#member

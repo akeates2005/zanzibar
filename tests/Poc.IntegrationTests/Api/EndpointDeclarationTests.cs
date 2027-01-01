@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Poc.Api.Security;
 using Poc.Application.Access;
 using Poc.Application.Authorization;
+using Poc.UnitTests.Authorization;
 
 namespace Poc.IntegrationTests.Api;
 
@@ -34,12 +35,13 @@ public sealed class EndpointDeclarationTests : ApiTestBase
         .OrderBy(r => r.Pattern, StringComparer.Ordinal).ThenBy(r => r.Method, StringComparer.Ordinal).ToList();
 
     /// <summary>
-    /// The types a request may name, as the running app derived them from the engine at start-up. Checked against
-    /// <see cref="SampleIds"/>, never empty: an empty model would let every sweep below pass while checking nothing.
+    /// This application's types that a request may name, as the running app derived them from the engine at start-up. Checked
+    /// against <see cref="SampleIds"/>, never empty: an empty model would let every sweep below pass while checking nothing.
+    /// Another team's type has no seeded object here; <see cref="NewTeamTypeTests"/> covers one.
     /// </summary>
-    private IReadOnlyList<string> ResourceTypes()
+    private List<string> ResourceTypes()
     {
-        var types = Host.Services.GetRequiredService<AccessModelSource>().Current.ResourceTypes;
+        var types = Host.Services.GetRequiredService<AccessModelSource>().Current.ResourceTypes.Where(SchemaModel.IsApplicationType).ToList();
         Assert.Equal(SampleIds.Keys.Where(k => k != "group").Order(StringComparer.Ordinal), types);
         return types;
     }

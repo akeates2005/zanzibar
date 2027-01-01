@@ -1,0 +1,6 @@
+# Who reviews a change to the schema. The last matching line wins. Andrew holds both roles until teams exist; GitHub
+# enforces this only when branch protection requires review from code owners, which is not set up.
+# core: the platform team
+/authz/                 @akeates2005
+# one line per team
+/authz/teams/commerce/  @akeates2005

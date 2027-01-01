@@ -118,8 +118,8 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     [Fact]
     public async Task The_first_deployment_needs_no_approval_and_a_second_has_nothing_to_do()
     {
-        foreach (var name in new[] { "validation.yaml", "roles.validation.yaml" }) // the files that ship
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "authz", name), Path.Combine(_files, name), overwrite: true);
+        File.Delete(Path.Combine(_files, "validation.yaml"));
+        ShippedSchemaFiles.CopyAllTo(_files);
 
         Succeeded(await DeployAsync(Current));
         await AssertLiveIsAsync(Current);
@@ -219,7 +219,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     public async Task A_failing_assertion_is_refused_and_shown()
     {
         await _schema.WriteAsync(Current, Ct);
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "authz", "roles.validation.yaml"), Path.Combine(_files, "roles.validation.yaml"));
+        ShippedSchemaFiles.CopyTo(_files, ShippedSchemaFiles.CommerceRules);
 
         var refused = await UnchangedAsync(1, () => DeployAsync(Widened));
 
@@ -230,7 +230,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     public async Task A_schema_without_something_the_application_uses_is_refused_with_or_without_a_code()
     {
         await _schema.WriteAsync(Current, Ct);
-        var candidate = Edit("    permission top_up = admin\n", "");
+        var candidate = Edit("permission top_up = admin\n", "");
         var live = await _schema.ReadAsync(Ct);
         var code = Application.Authorization.Schema.SchemaApproval.CodeFor(_host.Endpoint, live, System.Text.Encoding.UTF8.GetBytes(candidate));
 

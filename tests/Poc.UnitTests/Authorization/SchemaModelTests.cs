@@ -65,13 +65,13 @@ public sealed class SchemaModelTests
     }
 
     [Fact]
-    public void The_shipped_schema_defines_the_seven_object_types()
+    public void The_shipped_schema_defines_this_applications_seven_object_types()
     {
         // The platform's shared types are unprefixed; the business objects carry the `commerce/` prefix.
         var model = SchemaModel.Load();
         Assert.Equal(
             ["commerce/domain", "commerce/subscription", "commerce/wallet", "customer", "group", "platform", "user"],
-            model.Types.Keys.Order(StringComparer.Ordinal));
+            model.ApplicationTypes);
         Assert.Contains("change_quantity", model.Types["commerce/subscription"].Permissions);
     }
 }

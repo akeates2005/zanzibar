@@ -39,7 +39,7 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
     {
         var model = AccessModel.FromSchema(await spice.Schema.ReflectAsync(Ct));
 
-        Assert.Equal(["commerce/domain", "commerce/subscription", "commerce/wallet", "customer", "platform"], model.ResourceTypes);
+        Assert.Equal(["commerce/domain", "commerce/subscription", "commerce/wallet", "customer", "platform"], model.ResourceTypes.Where(SchemaModel.IsApplicationType));
         Assert.Equal(["administrator", "support"], model.GrantableRelations("platform"));
         Assert.Equal(["administrator", "viewer"], model.GrantableRelations("customer"));
         Assert.Equal(["administrator", "viewer"], model.GrantableRelations("commerce/domain"));

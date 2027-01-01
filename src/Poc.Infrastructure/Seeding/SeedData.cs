@@ -6,7 +6,7 @@ namespace Poc.Infrastructure.Seeding;
 
 /// <summary>
 /// The PRD seed scenario: two customers and ten users, chosen so that every inheritance path and every isolation
-/// boundary has at least one user who exercises it. The access matrix in authz/validation.yaml is the acceptance test.
+/// boundary has at least one user who exercises it. The access matrix in authz/core/validation.yaml is the acceptance test.
 /// </summary>
 public static class SeedData
 {

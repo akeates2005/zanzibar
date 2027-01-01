@@ -8,19 +8,19 @@ gains access through a schema change that no one looked at.
 ## Requirements
 
 ### Requirement: Schema must pass its validation files
-The system SHALL refuse to deploy a schema unless every validation file beside it tests that same schema and passes with
-warnings treated as errors. An approval code SHALL NOT override this refusal.
+The system SHALL refuse to deploy a schema unless every validation file beside it or in a folder below it tests that
+same schema and passes with warnings treated as errors. An approval code SHALL NOT override this refusal.
 
 #### Scenario: An assertion fails
 - **WHEN** an operator deploys a schema that makes one validation assertion fail
 - **THEN** the command refuses, shows the failure, and leaves the live schema unchanged
 
 #### Scenario: No validation file
-- **WHEN** an operator deploys a schema that has no validation file beside it
+- **WHEN** an operator deploys a schema that has no validation file beside it or in a folder below it
 - **THEN** the command refuses and says that a validation file is needed
 
 #### Scenario: Validation file for another schema
-- **WHEN** a validation file beside the schema does not name that schema as the one it tests
+- **WHEN** a validation file beside the schema or in a folder below it does not name that schema as the one it tests
 - **THEN** the command refuses and names the validation file
 
 #### Scenario: Validator not available

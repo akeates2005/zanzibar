@@ -1,0 +1,8 @@
+# Who owns the types under this prefix and which programs may act for them. Reviewed in pull requests.
+# Nothing reads this file yet: the schema gate is zanzibar-n1k.3 and the registry sync is zanzibar-n1k.4.
+prefix: commerce
+owners: []     # people who may change the team's entry; none named yet
+clients: []    # service identities that may call the platform service for these types; none exist yet
+deployers: []  # identities that may deploy this team's schema; none exist yet
+exports: {}    # type: [permissions] that other teams may reach through an arrow
+uses: []       # other teams' types that this team's clients may check

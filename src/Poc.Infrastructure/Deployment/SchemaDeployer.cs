@@ -30,7 +30,7 @@ public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, Ze
 {
     private const int CompareAttempts = 3;
 
-    /// <param name="schemaPath">The schema file, with its validation files beside it.</param>
+    /// <param name="schemaPath">The schema file, with its validation files beside it or in folders below it.</param>
     /// <param name="approval">The code from an earlier run, or <c>null</c>.</param>
     /// <param name="checkOnly">Never write.</param>
     /// <param name="announce">Called with every change before anything is written.</param>

@@ -1,0 +1,6 @@
+// Imports only. `zed schema compile authz/root.zed --out authz/schema.zed` builds the one schema that is deployed;
+// verify.sh fails when schema.zed is not exactly that output. Edit the imported files, never schema.zed.
+use import
+
+import "core/core.zed"
+import "teams/commerce/commerce.zed"

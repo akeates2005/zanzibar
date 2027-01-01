@@ -22,9 +22,19 @@ need zed; need spicedb; need bash
 
 # --- Phase 1: the model, proven in isolation -------------------------------------------------
 stage "Schema: zed validate (seed tuples + full access matrix)"
-for rules in authz/validation.yaml authz/*.validation.yaml; do
+# schema.zed is the compiled output of root.zed, committed so that the app, the tests and deploy-schema all read one file.
+compiled="$(mktemp -d)"
+zed schema compile authz/root.zed --out "$compiled/schema.zed" || { rm -rf "${compiled:?}"; fail "authz/root.zed does not compile"; }
+diff authz/schema.zed "$compiled/schema.zed"; stale=$?
+rm -rf "${compiled:?}"
+(( stale == 0 )) || fail "authz/schema.zed is not what authz/root.zed compiles to. Run: zed schema compile authz/root.zed --out authz/schema.zed"
+# A schema file that root.zed does not import would be reviewed but never deployed.
+while IFS= read -r part; do
+  grep -qxF "import \"${part#authz/}\"" authz/root.zed || fail "authz/root.zed does not import $part"
+done < <(find authz/core authz/teams -name '*.zed')
+while IFS= read -r rules; do
   zed validate --fail-on-warn "$rules" || fail "$rules"
-done
+done < <(find authz -name '*validation.yaml' | sort)
 zed validate --fail-on-warn authz/schema.zed || fail "authz/schema.zed"
 # Guard against the matrix being silently thinned: each of the 10 users x 7 PRD columns must be asserted
 # (true or false; zed checks the value against the schema). Presence is checked by name, not by count.
@@ -33,11 +43,11 @@ for u in priya sam alice bob heidi carol dave erin grace frank; do
   for cell in customer:acme#view commerce/domain:acme-uk#admin commerce/wallet:uk-ops#spend \
               commerce/subscription:m365-e3#change_quantity commerce/subscription:m365-e3#cancel commerce/wallet:ie-ops#view \
               customer:globex#view; do
-    grep -qxE "\s+- \"${cell}@user:${u}\"" authz/validation.yaml || { red "matrix cell not asserted: ${cell}@user:${u}"; missing=$((missing+1)); }
+    grep -qxE "\s+- \"${cell}@user:${u}\"" authz/core/validation.yaml || { red "matrix cell not asserted: ${cell}@user:${u}"; missing=$((missing+1)); }
   done
 done
-(( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/validation.yaml"
-pass "zed validate: schema + every *validation.yaml (all 70 PRD matrix cells present and passing)"
+(( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/core/validation.yaml"
+pass "zed validate: schema.zed matches its sources + every *validation.yaml (all 70 PRD matrix cells present and passing)"
 
 stage "Schema: loads into a live SpiceDB"
 SMOKE_PORT="${VERIFY_SPICEDB_PORT:-50061}"; SMOKE_METRICS="${VERIFY_SPICEDB_METRICS_PORT:-9091}"

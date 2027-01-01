@@ -18,12 +18,9 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         Directory.Delete(_work, recursive: true);
     }
 
-    private void Copy(string name) => File.Copy(Path.Combine(AppContext.BaseDirectory, "authz", name), Path.Combine(_files, name));
+    private void Copy(string name) => ShippedSchemaFiles.CopyTo(_files, name);
 
-    private void CopyAll()
-    {
-        foreach (var name in new[] { "schema.zed", "validation.yaml", "roles.validation.yaml" }) Copy(name);
-    }
+    private void CopyAll() => ShippedSchemaFiles.CopyAllTo(_files);
 
     private async Task ValidateAsync(byte[]? bytes = null, ZedSchemaValidator? validator = null)
     {
@@ -56,7 +53,7 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         // The bytes given are what is tested, not the file on disk, which still passes.
         var message = await RefusedAsync(System.Text.Encoding.UTF8.GetBytes(widened));
 
-        Assert.Contains("'roles.validation.yaml' failed validation", message, StringComparison.Ordinal);
+        Assert.Contains($"'{Path.Combine("teams", "commerce", "validation.yaml")}' failed validation", message, StringComparison.Ordinal);
         Assert.Contains("commerce/wallet:probe#spend@user:wallet-viewer", message, StringComparison.Ordinal);
     }
 
@@ -76,6 +73,23 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         CopyAll();
         await File.WriteAllTextAsync(Path.Combine(_files, "team.validation.yaml"), content);
         Assert.Contains("'team.validation.yaml' does not test 'schema.zed'", await RefusedAsync(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("schemaFile: schema.zed\n")]          // the team folder's own file, if there were one
+    [InlineData("schemaFile: ../../../schema.zed\n")] // one folder too high
+    [InlineData("schemaFile: ../../root.zed\n")]      // the sources, not the bytes being deployed
+    public async Task A_team_folders_validation_file_must_point_at_the_schema_being_deployed(string content)
+    {
+        CopyAll();
+        var name = Path.Combine("teams", "shipping", "validation.yaml");
+        Directory.CreateDirectory(Path.Combine(_files, "teams", "shipping"));
+        await File.WriteAllTextAsync(Path.Combine(_files, name), content);
+
+        var message = await RefusedAsync();
+
+        Assert.Contains($"'{name}' does not test 'schema.zed'", message, StringComparison.Ordinal);
+        Assert.Contains("'schemaFile: ../../schema.zed'", message, StringComparison.Ordinal);
     }
 
     [Fact]

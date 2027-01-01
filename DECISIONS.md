@@ -928,4 +928,28 @@ Each of 11 deliberate breaks of the rules failed a test.
   A `logistics/route` type added to `authz/schema.zed` is not.
 - **Still tied to exactly today's types:** eight other tests fail when another team's type is added to `authz/schema.zed`. They are
   agreed tables of types and roles, and endpoint tests whose sample objects list every type. They are left alone: whether they
-  should load the composed schema or this application's part of it depends on how the schema is split (`zanzibar-n1k.2`).
+  should load the composed schema or this application's part of it depends on how the schema is split (`zanzibar-n1k.2`). Settled
+  in the next section.
+
+## Schema split into shared and per-team folders (2027-01-01; zanzibar-n1k.2)
+
+Andrew agreed the split and moving the PRD's matrix file (PRD rule 4) on 2027-01-01.
+
+- **Layout:** `authz/root.zed` imports `authz/core/core.zed` (the shared types) and `authz/teams/commerce/commerce.zed`. The matrix
+  is now `authz/core/validation.yaml`; `authz/roles.validation.yaml` is now `authz/teams/commerce/validation.yaml`.
+- **Deviation from `PRD.md:51`:** the matrix's path. Its tuples and assertions are unchanged; only its `schemaFile` line and the
+  path in its first comment follow the move. `authz/schema.zed` stays where `PRD.md:50` puts it.
+- **`authz/schema.zed` is the compiled output, committed.** The app, the image, `deploy-schema` and the tests keep reading one file,
+  and a pull request shows exactly what would be deployed. The alternative, compiling at build or deploy time, would need `zed`
+  in the image build. `verify.sh` fails when the file is not what `root.zed` compiles to, or when a schema file is not imported.
+  The compiled text differs from the old file in white space only.
+- **`deploy-schema` also runs the validation files in the folders below the schema,** and each must point at that schema.
+  Otherwise a team's rules would have been skipped without a word.
+- **Tests load the whole composed schema,** because that is what the engine holds. The eight that fix a list of types now compare
+  only this application's types (`SchemaModel.IsApplicationType`).
+- **`contract.yaml`, `team.yaml` and `CODEOWNERS` are descriptions so far.** No check reads the first two (`zanzibar-n1k.3`,
+  `zanzibar-n1k.4`), and GitHub enforces the third only with branch protection, which is not set up. The contract lists the two
+  customer permissions that commerce uses; `team.yaml` names no people or clients because none are agreed.
+- **Shown able to fail:** a hand-edited or stale `schema.zed`, a team file that is not imported, a broken team rule, team folders
+  skipped by `deploy-schema`, and a loose `schemaFile` check. With a trial `logistics/route` team added, every unit and
+  integration test passed.

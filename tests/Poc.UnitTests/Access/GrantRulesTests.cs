@@ -33,7 +33,7 @@ public sealed class GrantRulesTests
             ["commerce/wallet"] = ["administrator", "spender", "viewer"],
             ["commerce/subscription"] = ["administrator", "operator", "viewer"],
         };
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), Model.ResourceTypes);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), Model.ResourceTypes.Where(SchemaModel.IsApplicationType));
         foreach (var (type, roles) in expected)
             Assert.Equal(roles, Model.GrantableRelations(type));
 
