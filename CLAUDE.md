@@ -10,19 +10,19 @@
 
 A .NET 10 modular monolith with SpiceDB, a stub OIDC issuer and a React client. `PRD.md` is the specification,
 `DECISIONS.md` records every choice and deviation (the numbered D-items), and `LESSONS.md` is the retrospective. Read those files for
-detail; this file holds the rules that must hold in every session. **`NEXT-STEPS.md` is the current plan**: what to build
-next, in order, with each item's status (Decided / Proposed / Open / In progress / Done). A SessionStart hook prints git state, open deviations,
+detail; this file holds the rules that must hold in every session. **Beads (`bd ready`) decides what to build
+next**; `NEXT-STEPS.md` is background only. A SessionStart hook prints git state, open deviations,
 whether `verify.sh` has passed on the current tree, and any leftover processes or ports.
 
 ## Plans and task tracking (agreed 2027-01-01; where the Beads section below differs, this wins)
 
-- **`NEXT-STEPS.md` says what to build and why**, and holds each item's agreed status. An OpenSpec change holds the design
-  and `tasks.md` for one piece of work. Both stay in Markdown.
-- **Beads (`bd`) tracks the work itself:** who has claimed it, what blocks it, and anything found on the way. Use it instead
-  of TodoWrite, TaskCreate or new Markdown TODO lists. Tick `tasks.md` as OpenSpec expects, without copying each line into `bd`.
-- Each issue from the plan has a label with its `NEXT-STEPS.md` status. `bd ready` means only that nothing blocks an issue:
-  one labelled `proposed` or `open` still needs Andrew's agreement before you build it.
-- When an item's status changes, update `NEXT-STEPS.md` and the issue's label together. If they disagree, `NEXT-STEPS.md` wins.
+- **Beads (`bd`) is the only source for what comes next** (Andrew): what is open, its priority, what blocks it, who has claimed
+  it, and its status. Do not take order or status from `NEXT-STEPS.md`. It stays as background: issues cite it for evidence and
+  design detail, and it is no longer kept up to date.
+- **Labels hold the agreement.** `decided`: build it. `proposed` or `open`: it still needs Andrew's agreement first, even when
+  `bd ready` lists it, because that only means nothing blocks it. Change the label when Andrew agrees.
+- File an issue before starting new work, and for anything found on the way. Do not use TodoWrite, TaskCreate or Markdown TODO
+  lists. An OpenSpec change still holds the design and `tasks.md` for one piece of work; do not copy its lines into `bd`.
 
 ## Decision rights (scoped override of the global CLAUDE.md)
 

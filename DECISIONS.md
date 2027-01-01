@@ -816,7 +816,8 @@ and running the command from GitHub or in Docker (D3, D7).
 
 - **What:** `bd init` and `bd setup claude` with CLI 1.5.1 and their defaults (Andrew ran these by name). They added `.beads/`,
   a skill, session and git hooks, Codex and Cursor files, `AGENTS.md` and a managed section in `CLAUDE.md`.
-- **Division of work (Andrew):** `NEXT-STEPS.md` and OpenSpec stay for planning; `bd` tracks the work in progress. `CLAUDE.md`,
+- **Beads alone decides what comes next (Andrew, later on 2027-01-01).** At first `NEXT-STEPS.md` stayed the plan and `bd` tracked
+  the work in progress. `NEXT-STEPS.md` is now background, kept because issues cite it. OpenSpec is unchanged. `CLAUDE.md`,
   "Plans and task tracking", holds the rule. The open `NEXT-STEPS.md` items were loaded as 25 issues, labelled by status.
 - **Decided here:** the priorities, and the dependencies that `NEXT-STEPS.md` implies but does not state.
 - **The CLI is a separate install** on each machine or container: `npm install -g @beads/bd`.
