@@ -1,6 +1,6 @@
 # Build context is the repository root:  docker build -f src/Poc.DevIssuer/Dockerfile .
 # The stub token issuer. It refuses to start unless ASPNETCORE_ENVIRONMENT=Development, and docker-compose.yml publishes its
-# port on localhost only. NOTE: not yet run (DECISIONS.md D2/D3).
+# port on localhost only. CI builds and runs it (.github/workflows/ci.yml).
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

@@ -1,7 +1,7 @@
 # Build context is the repository root:  docker build -f src/Poc.Api/Dockerfile .
 # The image contains the API and the built client: the API serves the client's static files itself (PRD: Run-time defaults).
-# NOTE: not yet run. Docker was unavailable when this was written (DECISIONS.md D2/D3); the same publish output and
-# configuration are rehearsed natively by `npm run e2e:published`.
+# CI builds and runs it through docker-compose.yml (.github/workflows/ci.yml). `npm run e2e:published` rehearses the same publish
+# output and configuration natively.
 
 FROM node:22-alpine AS web
 WORKDIR /web
