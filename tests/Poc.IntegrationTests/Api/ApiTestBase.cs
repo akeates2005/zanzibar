@@ -27,6 +27,7 @@ public abstract class ApiTestBase : IAsyncLifetime
             if (!ExpectDrift)
             {
                 Host.Faults.Down = false;
+                Host.Faults.WritesDown = false;
                 Host.Faults.PoisonWrite = null;
                 Host.Engine.Resume(); // harmless if it was never paused
                 await Host.Services.GetRequiredService<IAuthorizationProjector>().FlushAsync(Ct);

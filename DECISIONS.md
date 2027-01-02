@@ -16,6 +16,7 @@ Choices made where PRD.md is silent or where the environment forced a deviation.
 | D8 | Object types `domain`, `wallet`, `subscription`; the API names the object in the path (`/access/{type}/{id}/grants`, `/{parentType}/{id}/children`) | **`commerce/domain`, `commerce/wallet`, `commerce/subscription`**; the API names the object in the query string (`/access/grants?type=&id=`, `/children?type=&id=`) | Agreed with Andrew on 2026-11-17, as preparation for a shared, multi-team engine. Access values are unchanged; the matrix cells are renamed, not altered (PRD rule 4). See "Team-prefixed object types" below. |
 | D9 | Groups is a screen of its own at `/customers/{id}/groups` and `/platform/groups` (Screens table), reached by a link | Groups is a **tab** on the customer and on the platform, beside Details and Access, at `/resources/customer/{id}/groups` and `/resources/platform/main/groups`. The PRD's URLs redirect there and keep `?group=` | Asked for by Andrew on 2026-11-19. The screen's content and its permissions (`view` on the owner; edit controls need `manage`) are unchanged. See "Groups as a tab" below. |
 | D10 | "Restart behaviour" (the API wipes and reseeds at start-up) and "Start-up and reconciliation" (start-up writes the schema and deletes all relationships; schema loss triggers a rebuild) | **Demo mode, the default, does exactly that. Preserve mode does none of it:** it never wipes, seeds or writes the schema, and it stops serving instead of rebuilding when a store is lost | The PRD's reason is that both stores are in memory. Real data needs the opposite. Andrew chose on 2026-12-30 that a mismatch leaves the API unready with the reason, and that a one-off command creates the first administrator. See "Preserve mode" below. |
+| D11 | "Structural tuples are written by the projector from outbox events. [...] No other code writes to SpiceDB" (Tuple lifecycle) | **For this application's own types, exactly that. Another team's structural tuples are written by the platform service,** straight to the engine, when that team's program asks | Andrew chose on 2027-01-02 to build shipping on the platform service. The projector reads this application's outbox, and another team's objects are not in it. The service checks the registry and the same-customer rules on every write. See "Second team: shipping and parcels" below. |
 
 The integration test fixture will sit behind an interface so it can start a native SpiceDB process now and swap to Testcontainers later without changing tests.
 
@@ -1123,3 +1124,58 @@ Andrew chose exact images with update requests over updating by hand or version 
 - **`scripts/check-compose.py` keeps these rules,** and 6 deliberate breaks each failed it.
 
 **Not verified:** Dependabot itself, and the healthchecks under any orchestrator other than Compose (Kubernetes ignores them).
+
+## Second team: shipping and parcels (2027-01-02; zanzibar-2vz, D11)
+
+`src/Poc.Shipping` is a second team's service, port 5081. It is the first real user of the platform service and the client library.
+It was first built on the branch `add-shipping-team-slice` with endpoints inside `Poc.Api`; `main` gained a platform service in the
+meantime, so this is that work moved onto it. The first design stays on that branch.
+
+**Andrew's choices**
+- **Use the platform service on `main`** (2027-01-02). Parcels are written straight to the engine by that service. This replaces the
+  earlier choice that registrations go through this application's outbox and projector, and is recorded as D11.
+- Kept from the first design: a parcel's parent is a customer only, and a parcel the platform has not taken yet cannot be deleted
+  (the answer is not found).
+
+**Dropped from the first design,** because `main` already does it another way: `/platform/v1` in `Poc.Api`, `Poc.Platform.Client`,
+the audience `poc-platform`, teams in configuration (`Poc:Teams`), `/dev/service-token`, `scripts/compose-schema.sh`, and the limit on
+parallel tests (`xunit.runner.json`).
+
+**Decisions**
+- **`customer#create_child = admin`** is one shared permission for any team's child objects. No matrix cell changed.
+- **Shipping keeps its own outbox,** so a parcel and the message about it are saved together, and sent in order.
+- **It waits only where waiting can help:** no answer, `changed_meanwhile`, and `out_of_scope`. The last means that shipping is not in
+  the registry, which `sync-registry` puts right. Any other refusal is final.
+- **A parcel that is finally refused is removed.** It was registered nowhere, so nobody could ever have seen it. The first design left
+  the row behind.
+- **Nothing is deleted while another team's objects are directly under it** (`src/Poc.Application/Access/OtherTeamsChildren.cs`). Those
+  objects are in no table here, so commerce asks the engine. Before this, a customer with only parcels could be deleted, which broke the
+  PRD's "a child can never outlive the parent".
+- **So a delete can now be refused with 503** when the engine fails after the permission check and before that question is answered.
+  Nothing is deleted. It is still 202 when only the write fails (D5). `BehaviourScenarioTests` covers both, and its 202 test now breaks
+  the engine's writes only.
+- **Shipping has its own generated constants** (`src/Poc.Shipping/Schema`), because it may use nothing of `Poc.Application` but the ports.
+  An architecture test holds it to that and to the client library; `verify.sh` checks the constants.
+- **Sample teams in the tests are now called `logistics`,** because `shipping/parcel` is a real type.
+
+**Where a real team would be stuck, or would copy platform code**
+- Onboarding needs a pull request here (`authz/teams/<team>/`), then `deploy-schema` and `sync-registry`, run by hand.
+- Shipping accepts the platform's user tokens (audience `poc-api`), so it holds tokens that it could send to the platform's user API. A
+  real deployment needs an audience for each service.
+- Shipping wrote its own token validation, its own "not found, then forbidden" checks, its own mapping of "no answer" to 503, and its
+  own outbox.
+- Its tests start the platform's API, platform service, issuer and engine.
+- Grants on a parcel go through the platform's user API. The platform service never writes a role.
+
+**Known limits**
+- A customer deletion and a registration in the same moment can both succeed and leave an orphan.
+- A registration answered 202 and finally refused later is logged and dropped. Nothing tells the user.
+- A removal that is finally refused is logged, and the parcel's tuples stay in the engine.
+- A demo-mode start or reset wipes the parcels' tuples, and shipping cannot send them again. Its database is in memory too.
+- Registrations and removals are in the logs, not in the audit.
+
+**Shown able to fail:** 7 deliberate breaks each failed a check: the question about other teams' objects, each of the two refusals that wait,
+removing a refused parcel, `create_child`, the architecture rule, and an out-of-date constants file.
+
+**Not verified:** a real issuer, TLS between the services, Postgres, more than one copy of either service, and Docker for shipping, which
+has no Dockerfile and is not in Compose. The first design's branch recorded an occasional `DeadlineExceeded` while a test host starts.

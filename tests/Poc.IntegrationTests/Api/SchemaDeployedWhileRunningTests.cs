@@ -8,7 +8,7 @@ namespace Poc.IntegrationTests.Api;
 /// <summary>Another team deploys a schema while this API is serving. The API must use it without a restart.</summary>
 public sealed class SchemaDeployedWhileRunningTests : ApiTestBase
 {
-    private const string Query = "type=shipping%2Fparcel&id=p1";
+    private const string Query = "type=logistics%2Fparcel&id=p1";
 
     [Fact]
     public async Task A_type_deployed_while_the_api_runs_can_be_managed_without_a_restart()
@@ -19,7 +19,7 @@ public sealed class SchemaDeployedWhileRunningTests : ApiTestBase
         var schema = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "authz", "schema.zed"), Ct);
         await Host.Services.GetRequiredService<ISchemaWriter>().WriteAsync(schema + NewTeamTypeTests.ParcelDefinition, Ct);
         await Host.Services.GetRequiredService<IRelationshipStore>().WriteAsync(
-            [RelationshipUpdate.Touch(new Relationship(new ResourceRef("shipping/parcel", "p1"), "parent", new SubjectRef("customer", "acme")))], Ct);
+            [RelationshipUpdate.Touch(new Relationship(new ResourceRef(NewTeamTypeTests.Parcel, "p1"), "parent", new SubjectRef("customer", "acme")))], Ct);
 
         await EventuallyAsync(async () =>
         {

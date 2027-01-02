@@ -98,12 +98,12 @@ public sealed class SchemaComparisonTests : IAsyncLifetime
     [Fact]
     public async Task Removed_types_and_relations_need_approval()
     {
-        await _schema.WriteAsync(Live + "\ndefinition shipping/parcel {\n    relation handler: user\n    relation packer: user\n}\n", Ct);
+        await _schema.WriteAsync(Live + "\ndefinition logistics/parcel {\n    relation handler: user\n    relation packer: user\n}\n", Ct);
 
-        Assert.Equal([new SchemaChange("removed type 'shipping/parcel'", true)], (await PlanAsync(Live)).Changes);
+        Assert.Equal([new SchemaChange("removed type 'logistics/parcel'", true)], (await PlanAsync(Live)).Changes);
         Assert.Equal(
-            [new SchemaChange("removed relation 'packer' on 'shipping/parcel'", true)],
-            (await PlanAsync(Live + "\ndefinition shipping/parcel {\n    relation handler: user\n}\n")).Changes);
+            [new SchemaChange("removed relation 'packer' on 'logistics/parcel'", true)],
+            (await PlanAsync(Live + "\ndefinition logistics/parcel {\n    relation handler: user\n}\n")).Changes);
     }
 
     [Fact]

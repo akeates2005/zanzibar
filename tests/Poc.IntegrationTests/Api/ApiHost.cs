@@ -64,13 +64,14 @@ public sealed class ApiHost : IAsyncDisposable
 
     /// <param name="existingEngine">An engine that outlives this host, to see what a restart finds; <c>null</c> for one of its own.</param>
     /// <param name="waitUntilReady"><c>false</c> for a system that is expected to stay unready.</param>
+    /// <param name="issuerSettings">More command-line settings for the stub issuer, such as a program that may sign in.</param>
     public static async Task<ApiHost> StartAsync(Action<Dictionary<string, string?>>? configure = null, string? publicIssuer = null, string? webRoot = null,
-        NativeSpiceDbHost? existingEngine = null, bool waitUntilReady = true)
+        NativeSpiceDbHost? existingEngine = null, bool waitUntilReady = true, params string[] issuerSettings)
     {
         var engine = existingEngine ?? await NativeSpiceDbHost.StartAsync();
         try
         {
-            var host = await StartCoreAsync(engine, configure, publicIssuer, webRoot, waitUntilReady);
+            var host = await StartCoreAsync(engine, configure, publicIssuer, webRoot, waitUntilReady, issuerSettings);
             host._ownsEngine = existingEngine is null;
             return host;
         }
@@ -109,9 +110,10 @@ public sealed class ApiHost : IAsyncDisposable
         }
     }
 
-    private static async Task<ApiHost> StartCoreAsync(NativeSpiceDbHost engine, Action<Dictionary<string, string?>>? configure, string? publicIssuer, string? webRoot, bool waitUntilReady)
+    private static async Task<ApiHost> StartCoreAsync(NativeSpiceDbHost engine, Action<Dictionary<string, string?>>? configure, string? publicIssuer, string? webRoot, bool waitUntilReady,
+        string[] issuerSettings)
     {
-        var (issuer, tokens, issuerUrl) = await StartIssuerAsync(publicIssuer, NativeSpiceDbHost.FreePort);
+        var (issuer, tokens, issuerUrl) = await StartIssuerAsync(publicIssuer, NativeSpiceDbHost.FreePort, issuerSettings);
 
         var settings = new Dictionary<string, string?>
         {

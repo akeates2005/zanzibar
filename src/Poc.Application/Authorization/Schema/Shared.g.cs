@@ -75,5 +75,6 @@ public static partial class CustomerSchema
         public const string ManageAccess = "manage_access";
         public const string CreateDomain = "create_domain";
         public const string CreateGroup = "create_group";
+        public const string CreateChild = "create_child";
     }
 }

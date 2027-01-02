@@ -7,6 +7,7 @@ using Poc.Application.Authorization;
 using Poc.Application.Persistence;
 using Poc.AuthzClient;
 using Poc.Infrastructure.SpiceDb;
+using Poc.Shipping;
 
 namespace Poc.UnitTests.Architecture;
 
@@ -207,6 +208,23 @@ public sealed class LayeringTests
         var others = Application.GetTypes().Select(t => t.Namespace).Where(n => n is not (null or "Poc.Application.Authorization")).Distinct().ToArray();
         Assert.Contains("Poc.Application.Commerce", others);
         var result = Types.InAssembly(client).ShouldNot().HaveDependencyOnAny([.. others!, "Poc.Domain"]).GetResult();
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    /// <summary>
+    /// A second team's service sees the platform only through the client library and the ports behind it. If shipping needs more
+    /// platform code than that, it is a finding to record, not a reference to add.
+    /// </summary>
+    [Fact]
+    public void Shipping_uses_the_client_library_and_the_ports_and_nothing_else_of_the_platform()
+    {
+        var projects = SourceProjects();
+        Assert.Equal(["Poc.AuthzClient"], projects["Poc.Shipping"].Projects);
+        Assert.DoesNotContain(projects, p => p.Value.Projects.Contains("Poc.Shipping"));
+
+        // The client library brings Poc.Application with it, so the project file alone does not show what is used.
+        var others = Application.GetTypes().Select(t => t.Namespace).Where(n => n is not (null or "Poc.Application.Authorization")).Distinct().ToArray();
+        var result = Types.InAssembly(typeof(ShippingApp).Assembly).ShouldNot().HaveDependencyOnAny([.. others!, "Poc.Domain"]).GetResult();
         Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
     }
 

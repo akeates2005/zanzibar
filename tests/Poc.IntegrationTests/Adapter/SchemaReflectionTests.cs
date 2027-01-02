@@ -40,14 +40,14 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
     {
         const string Unusual = """
 
-            caveat shipping/on_weekdays(weekday int, note string) {
+            caveat logistics/on_weekdays(weekday int, note string) {
                 weekday < 6 && note != "} definition not/real {}"
             }
 
             /** definition not/real {} */
-            definition shipping/parcel {
-                relation parent: customer | shipping/parcel // relation not_real: user
-                relation handler: user:* | user with shipping/on_weekdays | group#member
+            definition logistics/parcel {
+                relation parent: customer | logistics/parcel // relation not_real: user
+                relation handler: user:* | user with logistics/on_weekdays | group#member
                 relation payer: commerce/wallet | commerce/wallet#spend
                 permission admin = (parent->admin & handler) - nil
                 permission view = parent.any(view) + payer.all(spend) + admin
@@ -64,7 +64,7 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
             var read = Application.Authorization.Schema.SchemaText.Parse(text);
             Assert.Equal(Render(await store.ReflectAsync(Ct)),
                 Render(read.Definitions.Select(d => new ReflectedDefinition(d.Name, d.Relations, d.Permissions.Select(p => p.Name).ToList()))));
-            Assert.Equal(["shipping/on_weekdays"], read.Caveats);
+            Assert.Equal(["logistics/on_weekdays"], read.Caveats);
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
                 weekday < 6
             }
 
-            definition shipping/parcel {
+            definition logistics/parcel {
                 relation parent: customer
                 relation handler: user | group#member
                 relation public_reader: user:*
@@ -106,14 +106,14 @@ public sealed class SchemaReflectionTests(SpiceDbFixture spice)
             """, Ct);
 
         var reflected = await store.ReflectAsync(Ct);
-        var parcel = Assert.Single(reflected, d => d.Name == "shipping/parcel");
+        var parcel = Assert.Single(reflected, d => d.Name == "logistics/parcel");
         Assert.Equal(
             ["parent: customer", "handler: user | group#member", "public_reader: user:*", "weekday_handler: user with on_weekdays"],
             parcel.Relations.Select(r => $"{r.Name}: " + string.Join(" | ", r.AllowedSubjects.Select(Render))));
 
         var model = AccessModel.FromSchema(reflected);
-        Assert.True(model.IsResourceType("shipping/parcel"));
-        Assert.Equal(["handler"], model.GrantableRelations("shipping/parcel")); // the wildcard and the caveated relation are not roles
+        Assert.True(model.IsResourceType("logistics/parcel"));
+        Assert.Equal(["handler"], model.GrantableRelations("logistics/parcel")); // the wildcard and the caveated relation are not roles
     }
 
     [Fact]

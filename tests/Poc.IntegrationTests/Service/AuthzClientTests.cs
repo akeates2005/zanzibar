@@ -35,7 +35,7 @@ public sealed class AuthzClientTests(AuthzServiceHost host) : IClassFixture<Auth
     public async Task InitializeAsync()
     {
         _billing = host.Program(Billing);
-        _shipping = host.Program(Shipping);
+        _shipping = host.Program(ShippingApi);
         await host.Tuples.WriteAsync(
         [
             RelationshipUpdate.Touch(Tuple(C1, "parent", new("platform", "main"))),

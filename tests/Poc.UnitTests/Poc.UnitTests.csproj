@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\Poc.Infrastructure\Poc.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Poc.AccessManagement\Poc.AccessManagement.csproj" />
     <ProjectReference Include="..\..\src\Poc.AuthzClient\Poc.AuthzClient.csproj" />
+    <ProjectReference Include="..\..\src\Poc.Shipping\Poc.Shipping.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

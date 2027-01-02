@@ -95,7 +95,7 @@ public sealed class EventTupleMapperTests
     public void GroupDeleted_also_removes_grants_on_another_teams_type_that_accepts_groups()
     {
         var withParcel = AccessModel.FromSchema(SchemaModel.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "authz", "schema.zed")) + """
-            definition shipping/parcel {
+            definition logistics/parcel {
                 relation parent: customer
                 relation handler: user | group#member
                 permission view = handler
@@ -103,7 +103,7 @@ public sealed class EventTupleMapperTests
             }
             """).Definitions);
 
-        Assert.Contains("shipping/parcel:*#*@group:uk-it#member", Deletes(EventTupleMapper.Map(new GroupDeleted("uk-it"), withParcel)));
+        Assert.Contains("logistics/parcel:*#*@group:uk-it#member", Deletes(EventTupleMapper.Map(new GroupDeleted("uk-it"), withParcel)));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
 {
     private const string Spend = "permission spend = spender + admin";
     private const string AuditPermission = Spend + "\n    permission audit = admin";
-    private const string Parcel = "\ndefinition shipping/parcel {\n    relation handler: user\n}\n";
+    private const string Parcel = "\ndefinition logistics/parcel {\n    relation handler: user\n}\n";
 
     private readonly string _files = Directory.CreateTempSubdirectory("poc-deploy-").FullName;
     private NativeSpiceDbHost _host = null!;
@@ -187,7 +187,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     {
         await _schema.WriteAsync(Current + Parcel, Ct);
         var refused = await UnchangedAsync(3, () => DeployAsync(Current));
-        Assert.Contains("[needs approval] removed type 'shipping/parcel'", refused.Output, StringComparison.Ordinal);
+        Assert.Contains("[needs approval] removed type 'logistics/parcel'", refused.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
 
         var refused = await UnchangedAsync(3, () => DeployAsync(Widened, code));
 
-        Assert.Contains("removed type 'shipping/parcel'", refused.Output, StringComparison.Ordinal);
+        Assert.Contains("removed type 'logistics/parcel'", refused.Output, StringComparison.Ordinal);
         Assert.NotEqual(code, CodeIn(refused));
     }
 
@@ -259,14 +259,14 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     {
         await _schema.WriteAsync(Current + Parcel, Ct);
         var tuples = new SpiceDbRelationshipStore(_connection);
-        await tuples.WriteAsync([RelationshipUpdate.Touch(ValidationYaml.ParseTuple("shipping/parcel:p1#handler@user:bob"))], Ct);
+        await tuples.WriteAsync([RelationshipUpdate.Touch(ValidationYaml.ParseTuple("logistics/parcel:p1#handler@user:bob"))], Ct);
         var code = CodeIn(await DeployAsync(Current));
 
         var refused = await UnchangedAsync(1, () => DeployAsync(Current, code));
 
         Assert.Contains("SpiceDB refused the schema", refused.Error, StringComparison.Ordinal);
-        Assert.Contains("shipping/parcel", refused.Error, StringComparison.Ordinal);
-        Assert.Single(await tuples.ReadAsync(new RelationshipFilter("shipping/parcel"), Ct));
+        Assert.Contains("logistics/parcel", refused.Error, StringComparison.Ordinal);
+        Assert.Single(await tuples.ReadAsync(new RelationshipFilter("logistics/parcel"), Ct));
     }
 
     // ---- Between teams --------------------------------------------------------------------------------------------
@@ -274,7 +274,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
     /// <summary>A second team whose rule follows an arrow into commerce.</summary>
     private const string PaidParcel = """
 
-        definition shipping/parcel {
+        definition logistics/parcel {
             relation parent: customer
             relation payer: commerce/wallet
             relation handler: user | group#member
@@ -298,7 +298,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         await _schema.WriteAsync(Current, Ct);
 
         var refused = await UnchangedAsync(1, () => DeployAsync(Current + PaidParcel));
-        Assert.Contains("'shipping/parcel#view' depends on 'spend' of 'commerce/wallet', which team 'commerce' does not export.", refused.Error, StringComparison.Ordinal);
+        Assert.Contains("'logistics/parcel#view' depends on 'spend' of 'commerce/wallet', which team 'commerce' does not export.", refused.Error, StringComparison.Ordinal);
 
         await ExportSpendAsync();
         Succeeded(await DeployAsync(Current + PaidParcel));
@@ -313,12 +313,12 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
 
         var refused = await UnchangedAsync(3, () => DeployAsync(Widened + PaidParcel));
         Assert.Contains(
-            "[needs approval] changed rule of permission 'spend' on 'commerce/wallet'; outside its own types this changes shipping/parcel#view",
+            "[needs approval] changed rule of permission 'spend' on 'commerce/wallet'; outside its own types this changes logistics/parcel#view",
             refused.Output, StringComparison.Ordinal);
 
         // The same through a role that `spend` is computed from, two steps away.
         var role = await UnchangedAsync(3, () => DeployAsync(Edit("relation spender: user | group#member", "relation spender: user") + PaidParcel));
-        Assert.Contains("hold relation 'spender' on 'commerce/wallet'; outside its own types this changes shipping/parcel#view", role.Output, StringComparison.Ordinal);
+        Assert.Contains("hold relation 'spender' on 'commerce/wallet'; outside its own types this changes logistics/parcel#view", role.Output, StringComparison.Ordinal);
 
         // A change that reaches nobody else says so by naming nobody.
         var own = await UnchangedAsync(3, () => DeployAsync(Edit("permission top_up = admin", "permission top_up = spend") + PaidParcel));
@@ -334,7 +334,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
 
         var refused = await UnchangedAsync(3, () => DeployAsync(Current));
 
-        Assert.Contains("removed type 'billing/purse'; outside its own types this changes shipping/parcel#view", refused.Output, StringComparison.Ordinal);
+        Assert.Contains("removed type 'billing/purse'; outside its own types this changes logistics/parcel#view", refused.Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public sealed partial class DeploySchemaCommandTests : IAsyncLifetime
         var disturbed = await DeployAsync(Edit(Spend, AuditPermission), faults: f =>
             f.BeforeRead = n => n == 2 ? _schema.WriteAsync(Current + Parcel, Ct) : Task.CompletedTask);
         Assert.Equal(3, disturbed.ExitCode); // compared again, and now it would remove a type
-        Assert.Contains("removed type 'shipping/parcel'", disturbed.Output, StringComparison.Ordinal);
+        Assert.Contains("removed type 'logistics/parcel'", disturbed.Output, StringComparison.Ordinal);
 
         var constantly = await DeployAsync(Edit(Spend, AuditPermission), faults: f =>
             f.BeforeRead = n => _schema.WriteAsync(n % 2 == 0 ? Current : Current + Parcel, Ct));

@@ -103,12 +103,14 @@ pass "deploy-schema --check: the schema keeps the rules between teams"
 
 stage "Schema: the C# constants are current with authz/schema.zed"
 # CLAUDE.md has the commands that write these files.
-constants() { # <file> <--shared | --team prefix>
-  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed "${@:2}" \
-    --namespace Poc.Application.Authorization.Schema --out "src/Poc.Application/Authorization/Schema/$1" --check || fail "schema-constants: $1"
+constants() { # <namespace> <file> <--shared | --team prefix>
+  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed "${@:3}" \
+    --namespace "$1" --out "$2" --check || fail "schema-constants: $2"
 }
-constants Shared.g.cs --shared
-constants Commerce.g.cs --team commerce
+constants Poc.Application.Authorization.Schema src/Poc.Application/Authorization/Schema/Shared.g.cs --shared
+constants Poc.Application.Authorization.Schema src/Poc.Application/Authorization/Schema/Commerce.g.cs --team commerce
+constants Poc.Shipping.Schema src/Poc.Shipping/Schema/Shared.g.cs --shared
+constants Poc.Shipping.Schema src/Poc.Shipping/Schema/Shipping.g.cs --team shipping
 pass "schema-constants --check: the generated constants match schema.zed"
 
 # Runs one test project and fails if it ran no tests (a misconfigured project must not pass).
@@ -170,7 +172,7 @@ stage "Test hygiene: no engine, API or issuer processes left behind"
 # Test engines are started with --metrics-enabled=false (the dev helper keeps metrics on), so any survivor is a test leak.
 # The end-to-end stack is identified by its fixed ports and project names.
 # Anchored to the executable (the command line must start with it), so a shell whose text merely mentions these names never matches.
-leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer|Poc\.AuthzService)\.dll' || true)"
+leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer|Poc\.AuthzService|Poc\.Shipping)\.dll' || true)"
 if [[ -n "$leaks" ]]; then
   printf '%s\n' "$leaks" | cut -c1-160
   fail "the test run left SpiceDB, API or issuer processes running"
