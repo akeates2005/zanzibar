@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Poc.AccessManagement;
 using Poc.Api.Endpoints;
 using Poc.Api.Hosting;
 using Poc.Api.Security;
@@ -40,6 +41,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 // ---- Application ------------------------------------------------------------------------------------------------
 builder.Services.AddPocInfrastructure(pocOptions);
+builder.Services.AddAccessManagement();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<ResourceAccess>();

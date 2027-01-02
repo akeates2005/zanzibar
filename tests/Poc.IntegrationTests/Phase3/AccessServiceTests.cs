@@ -17,10 +17,10 @@ public sealed class AccessServiceTests : PocTestBase
     private static readonly Actor Priya = Actor.ForUser("priya");
     private static readonly string[] CycleGroups = ["g-a", "g-b", "g-c"];
 
-    private async Task<T> AsAsync<T>(Func<AccessService, Task<T>> action)
+    private async Task<T> AsAsync<T>(Func<IAccessCommands, Task<T>> action)
     {
         await using var scope = Host.Scope();
-        return await action(scope.ServiceProvider.GetRequiredService<AccessService>());
+        return await action(scope.ServiceProvider.GetRequiredService<IAccessCommands>());
     }
 
     private static GrantTarget Grant(string type, string id, string relation, SubjectRef subject) => new(Res(type, id), relation, subject);
@@ -174,7 +174,7 @@ public sealed class AccessServiceTests : PocTestBase
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.GrantAsync(
             Actor.ForUser("grace"), Grant("commerce/wallet", "globex-ops", WalletSchema.Relations.Viewer, SubjectRef.GroupMembers("uk-it")), Ct)));
 
-        Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class AccessServiceTests : PocTestBase
     {
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.GrantAsync(
             Priya, Grant("platform", "main", PlatformSchema.Relations.Support, SubjectRef.GroupMembers("uk-it")), Ct)));
-        Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class AccessServiceTests : PocTestBase
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.AddGroupMemberAsync(
             Alice, "uk-contractors", SubjectRef.GroupMembers("uk-it"), Ct)));
 
-        Assert.Equal(GrantRules.Codes.GroupCycle, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupCycle, ex.Code);
         Assert.True(await CanAsync("heidi", DomainSchema.Permissions.Admin, Res("commerce/domain", "acme-uk"))); // and nothing broke
     }
 
@@ -240,7 +240,7 @@ public sealed class AccessServiceTests : PocTestBase
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.AddGroupMemberAsync(
             Alice, "g-a", SubjectRef.GroupMembers("g-c"), Ct))); // c inside a would close a -> b -> c -> a
 
-        Assert.Equal(GrantRules.Codes.GroupCycle, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupCycle, ex.Code);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public sealed class AccessServiceTests : PocTestBase
     {
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.AddGroupMemberAsync(
             Alice, "uk-it", SubjectRef.GroupMembers("uk-it"), Ct)));
-        Assert.Equal(GrantRules.Codes.GroupSelfNesting, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupSelfNesting, ex.Code);
     }
 
     [Fact]
@@ -265,7 +265,7 @@ public sealed class AccessServiceTests : PocTestBase
 
         var ex = await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.AddGroupMemberAsync(
             Alice, "uk-it", SubjectRef.GroupMembers("globex-it"), Ct)));
-        Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
         await AssertNothingWrittenAsync<RuleViolationException>(() => AsAsync(a => a.AddGroupMemberAsync(
             Priya, "support-team", SubjectRef.GroupMembers("uk-it"), Ct))); // a customer group inside a platform group
     }
@@ -303,14 +303,14 @@ public sealed class AccessServiceTests : PocTestBase
     // ---- Malformed requests ---------------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData("customer", "acme", "parent", "user", "frank", null, GrantRules.Codes.UnknownRelation)]            // structural relation
-    [InlineData("customer", "acme", "operator", "user", "frank", null, GrantRules.Codes.UnknownRelation)]          // wrong object type
-    [InlineData("commerce/wallet", "uk-ops", "view", "user", "frank", null, GrantRules.Codes.UnknownRelation)]              // a permission
-    [InlineData("customer", "acme", "viewer", "user", "no-such-user", null, GrantRules.Codes.UnknownSubject)]      // not in the directory
-    [InlineData("customer", "acme", "viewer", "group", "no-such-group", "member", GrantRules.Codes.UnknownSubject)]
-    [InlineData("customer", "acme", "viewer", "customer", "acme", null, GrantRules.Codes.InvalidSubject)]         // wrong subject type
-    [InlineData("customer", "acme", "viewer", "group", "uk-it", null, GrantRules.Codes.InvalidSubject)]           // group without #member
-    [InlineData("customer", "acme", "viewer", "user", "frank", "member", GrantRules.Codes.InvalidSubject)]        // user with a relation
+    [InlineData("customer", "acme", "parent", "user", "frank", null, GrantRuleCodes.UnknownRelation)]            // structural relation
+    [InlineData("customer", "acme", "operator", "user", "frank", null, GrantRuleCodes.UnknownRelation)]          // wrong object type
+    [InlineData("commerce/wallet", "uk-ops", "view", "user", "frank", null, GrantRuleCodes.UnknownRelation)]              // a permission
+    [InlineData("customer", "acme", "viewer", "user", "no-such-user", null, GrantRuleCodes.UnknownSubject)]      // not in the directory
+    [InlineData("customer", "acme", "viewer", "group", "no-such-group", "member", GrantRuleCodes.UnknownSubject)]
+    [InlineData("customer", "acme", "viewer", "customer", "acme", null, GrantRuleCodes.InvalidSubject)]         // wrong subject type
+    [InlineData("customer", "acme", "viewer", "group", "uk-it", null, GrantRuleCodes.InvalidSubject)]           // group without #member
+    [InlineData("customer", "acme", "viewer", "user", "frank", "member", GrantRuleCodes.InvalidSubject)]        // user with a relation
     public async Task Malformed_grants_are_refused_with_a_stable_code_before_anything_is_written(
         string type, string id, string relation, string subjectType, string subjectId, string? subjectRelation, string code)
     {
@@ -383,7 +383,7 @@ public sealed class AccessServiceTests : PocTestBase
         await broken.EnsureDatabaseAsync();
         await using var scope = broken.Scope();
 
-        await Assert.ThrowsAsync<AuthorizationUnavailableException>(() => scope.ServiceProvider.GetRequiredService<AccessService>().GrantAsync(
+        await Assert.ThrowsAsync<AuthorizationUnavailableException>(() => scope.ServiceProvider.GetRequiredService<IAccessCommands>().GrantAsync(
             Alice, Grant("customer", "acme", CustomerSchema.Relations.Viewer, SubjectRef.User("frank")), Ct));
         Assert.Equal(0, await broken.Get<IDbContextFactory<Poc.Infrastructure.Persistence.PocDbContext>>().CreateDbContext().GrantAudit.CountAsync(Ct));
     }

@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Poc.Application\Poc.Application.csproj" />
     <ProjectReference Include="..\Poc.Infrastructure\Poc.Infrastructure.csproj" />
     <ProjectReference Include="..\Poc.Hosting\Poc.Hosting.csproj" />
+    <ProjectReference Include="..\Poc.AccessManagement\Poc.AccessManagement.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>

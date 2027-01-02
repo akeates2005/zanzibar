@@ -87,7 +87,7 @@ public sealed class StartupBehaviourTests : PocTestBase
         await CommitAsync(sp => sp.GetRequiredService<Poc.Application.Persistence.IRepository<Customer>>().Add(
             Customer.Create("Initech", "priya", DateTimeOffset.UtcNow, "initech")));
         await FlushAsync();
-        await InScopeAsync(sp => sp.GetRequiredService<Poc.Application.Access.AccessService>().GrantAsync(
+        await InScopeAsync(sp => sp.GetRequiredService<Poc.Application.Access.IAccessCommands>().GrantAsync(
             Actor.System, new Poc.Application.Access.GrantTarget(Res("customer", "acme"), "viewer", SubjectRef.User("frank")), Ct));
         Assert.True(await CanAsync("frank", "view", Res("customer", "acme")));
 

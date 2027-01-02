@@ -48,15 +48,15 @@ flowchart LR
 | Stub issuer | Signs tokens for seeded users and publishes OIDC discovery (development only) | `src/Poc.DevIssuer` |
 | Endpoint filter | Enforces each route's declared permission, and refuses any route that has no declaration | `src/Poc.Api/Security/AccessFilter.cs` |
 | Commerce context | Customers, domains, wallets and subscriptions. It raises domain events and never writes tuples | `src/Poc.Application/Commerce/CommerceService.cs` |
-| Access Management | Grants, groups, effective access, the explain function and the grant audit | `src/Poc.Application/Access/` |
+| Access Management | Grants, groups, effective access, the explain function and the grant audit. A module of its own: callers see only `IAccessCommands` and `IAccessQueries` | `src/Poc.AccessManagement/` |
 | Projector | Turns outbox events into structural (`parent`, `owner`) tuples | `src/Poc.Infrastructure/Projection/OutboxProjector.cs` |
 | SpiceDB adapter | Implements the ports over gRPC with Authzed.Net | `src/Poc.Infrastructure/SpiceDb/` |
 | SpiceDB | Holds the schema and every relationship, and answers checks and lookups | `authzed/spicedb:v1.57.1` (`docker-compose.yml:11`) |
 
 **The layering is enforced, not just intended:** `Poc.Domain` references nothing, and `Poc.Application` references only
-the domain. Only `Poc.Infrastructure` may reference Authzed.Net or gRPC. Only named components may depend on the tuple
-writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:59`,
-`:102`, `:139`).
+the domain. Everything in `Poc.AccessManagement` but its registration is internal. Only `Poc.Infrastructure` may reference Authzed.Net or gRPC. Only named components may depend on the tuple
+writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:47`,
+`:55`, `:63`, `:107`, `:186`).
 
 ### 1.2 The two stores and what each owns
 
@@ -114,7 +114,7 @@ Three rules can't be written in a Zanzibar schema, so the service enforces them 
 2. Nested groups must have the same owner.
 3. Nesting must not create a cycle.
 
-Rule 1 is stated once (`src/Poc.Application/Access/GrantRules.cs:56`, `:66`). The grant command and the group picker both
+Rule 1 is stated once (`src/Poc.AccessManagement/GrantRules.cs:47`, `:57`). The grant command and the group picker both
 use it, and a two-way test checks every seed object and group: a group is offered if and only if granting it succeeds
 (`tests/Poc.IntegrationTests/Api/GroupScopeAgreementTests.cs`).
 
@@ -163,7 +163,7 @@ sequenceDiagram
 
 ### 1.7 Request flow: a grant
 
-`AccessService.ChangeGrantAsync` (`src/Poc.Application/Access/AccessService.cs:52-73`) runs these steps:
+`AccessService.ChangeGrantAsync` (`src/Poc.AccessManagement/AccessService.cs:40-65`) runs these steps:
 
 1. Check `manage_access` on the resource.
 2. Check that the relation is grantable on that type. The list comes from the engine's schema (section 3.3).
@@ -176,7 +176,7 @@ sequenceDiagram
 
 One built-in policy adds a default grant: a creator who lacks `admin` on a new subscription (a spender) becomes its
 `operator`, through the normal audited grant command
-(`src/Poc.Application/Projection/DefaultGrantPolicy.cs:17`).
+(`src/Poc.Application/Projection/DefaultGrantPolicy.cs:15`).
 
 ### 1.8 Start-up
 
@@ -292,7 +292,7 @@ map to enable or disable controls. The server re-checks every request.
 - Your projector maps each event to `parent` tuples. Handle every event type: an unmapped event throws
   (`ProjectionPlan.cs`, the `_ =>` arm).
 - **Never write grant tuples.** Grants go through Access Management, so the scope rules and audit apply. The layering
-  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:139`).
+  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:107`).
 - When an object is deleted, delete its tuples. An object with no `parent` tuple stops existing as far as the access
   layer is concerned (`ObjectHierarchy.cs:31`).
 
@@ -363,6 +363,8 @@ structural relation that accidentally shows up as a role, because a structural r
 to agree only on the people types, and the platform owns those.
 
 Before a schema is loaded, the model is empty: no type resolves (404) and nothing is grantable (`AccessModel.cs:41`).
+Once it serves, the API reads the schema again every 10 seconds (`PocOptions.SchemaCheckInterval`), so a type that another team
+deploys can be managed without a restart.
 
 ### 3.4 The contract for a team's type
 

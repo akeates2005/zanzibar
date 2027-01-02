@@ -1,32 +1,23 @@
+using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Application.Common;
 using Poc.Domain.Directory;
 
-namespace Poc.Application.Access;
+namespace Poc.AccessManagement;
 
 /// <summary>
 /// The rules a Zanzibar schema cannot express (PRD: Rules the schema cannot express), as pure functions. The cycle
 /// rule needs the engine and lives in <see cref="AccessService"/>. Every violation carries a stable code.
 /// </summary>
-public static class GrantRules
+internal static class GrantRules
 {
-    public static class Codes
-    {
-        public const string UnknownRelation = "unknown_relation";
-        public const string InvalidSubject = "invalid_subject";
-        public const string GroupOwnerMismatch = "group_owner_mismatch";
-        public const string GroupSelfNesting = "group_self_nesting";
-        public const string GroupCycle = "group_cycle";
-        public const string UnknownSubject = "unknown_subject";
-    }
-
     /// <summary>A grant must name a relation that exists and is assignable on that object type.</summary>
     public static void RequireGrantableRelation(AccessModel model, string resourceType, string relation)
     {
         ArgumentNullException.ThrowIfNull(model);
         if (!model.IsGrantable(resourceType, relation))
-            throw new RuleViolationException(Codes.UnknownRelation,
+            throw new RuleViolationException(GrantRuleCodes.UnknownRelation,
                 $"'{relation}' is not a grantable relation on {resourceType}. Allowed: {string.Join(", ", model.GrantableRelations(resourceType))}.");
     }
 
@@ -36,7 +27,7 @@ public static class GrantRules
         var isUser = subject is { Type: UserSchema.Type, Relation: null };
         var isGroupMembers = subject is { Type: GroupSchema.Type, Relation: GroupSchema.Relations.Member };
         if (!isUser && !isGroupMembers)
-            throw new RuleViolationException(Codes.InvalidSubject,
+            throw new RuleViolationException(GrantRuleCodes.InvalidSubject,
                 "The subject must be a user, or the members of a group (group#member).");
     }
 
@@ -48,7 +39,7 @@ public static class GrantRules
     {
         ArgumentNullException.ThrowIfNull(group);
         if (!IsGroupInScope(group.OwnerType, group.OwnerId, objectRootCustomerId))
-            throw new RuleViolationException(Codes.GroupOwnerMismatch,
+            throw new RuleViolationException(GrantRuleCodes.GroupOwnerMismatch,
                 $"Group '{group.Id}' belongs to customer '{group.OwnerId}' and cannot be granted on an object outside that customer.");
     }
 
@@ -71,9 +62,9 @@ public static class GrantRules
     public static void RequireNestable(Group container, Group child)
     {
         if (container.Id == child.Id)
-            throw new RuleViolationException(Codes.GroupSelfNesting, "A group cannot be nested inside itself.");
+            throw new RuleViolationException(GrantRuleCodes.GroupSelfNesting, "A group cannot be nested inside itself.");
         if (container.OwnerType != child.OwnerType || container.OwnerId != child.OwnerId)
-            throw new RuleViolationException(Codes.GroupOwnerMismatch,
+            throw new RuleViolationException(GrantRuleCodes.GroupOwnerMismatch,
                 "A group can be nested only inside a group with the same owner.");
     }
 }

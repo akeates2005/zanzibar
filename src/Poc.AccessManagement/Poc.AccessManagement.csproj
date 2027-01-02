@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Grants, groups and the grant audit. Everything here but the registration is internal: callers use the contract in Poc.Application. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Poc.Application\Poc.Application.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Poc.UnitTests" />
+  </ItemGroup>
+</Project>

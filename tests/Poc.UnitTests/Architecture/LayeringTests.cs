@@ -1,7 +1,10 @@
 using System.Reflection;
 using System.Xml.Linq;
 using NetArchTest.Rules;
+using Poc.AccessManagement;
+using Poc.Application.Access;
 using Poc.Application.Authorization;
+using Poc.Application.Persistence;
 using Poc.Infrastructure.SpiceDb;
 
 namespace Poc.UnitTests.Architecture;
@@ -14,6 +17,7 @@ public sealed class LayeringTests
 {
     private static readonly Assembly Domain = Assembly.Load("Poc.Domain");
     private static readonly Assembly Application = typeof(IAuthorizer).Assembly;
+    private static readonly Assembly AccessManagement = typeof(AccessManagementServiceCollectionExtensions).Assembly;
     private static readonly Assembly Infrastructure = typeof(SpiceDbConnection).Assembly;
 
     private static string RepoRoot()
@@ -65,7 +69,7 @@ public sealed class LayeringTests
     [Fact]
     public void No_source_project_other_than_Infrastructure_uses_grpc_or_authzed_types()
     {
-        foreach (var assembly in new[] { Domain, Application })
+        foreach (var assembly in new[] { Domain, Application, AccessManagement })
         {
             var result = Types.InAssembly(assembly).ShouldNot()
                 .HaveDependencyOnAny("Authzed", "Grpc", "Google.Protobuf", "Poc.Infrastructure").GetResult();
@@ -106,7 +110,7 @@ public sealed class LayeringTests
         {
             "Poc.Infrastructure.SpiceDb.SpiceDbRelationshipStore",
             "Poc.Infrastructure.Projection.OutboxProjector",
-            "Poc.Application.Access.AccessService",
+            "Poc.AccessManagement.AccessService",
             "Poc.Application.Reconciliation.ReconciliationService",
             "Poc.Infrastructure.Startup.StartupSequence",
             "Poc.Infrastructure.Deployment.RegistrySync",
@@ -117,7 +121,7 @@ public sealed class LayeringTests
         };
         var store = typeof(IRelationshipStore).FullName!;
 
-        foreach (var assembly in new[] { Domain, Application, Infrastructure })
+        foreach (var assembly in new[] { Domain, Application, AccessManagement, Infrastructure })
         {
             var dependents = Types.InAssembly(assembly).That().HaveDependencyOn(store).GetTypes()
                 .Select(t => t.FullName!)
@@ -149,7 +153,7 @@ public sealed class LayeringTests
     public void Only_demo_startup_and_the_deploy_command_may_write_the_schema()
     {
         var writer = typeof(ISchemaWriter).FullName!;
-        var dependents = new[] { Domain, Application, Infrastructure }
+        var dependents = new[] { Domain, Application, AccessManagement, Infrastructure }
             .SelectMany(a => Types.InAssembly(a).That().HaveDependencyOn(writer).GetTypes())
             .Select(t => t.FullName!)
             .Where(n => !n.Contains('+') && !n.Contains('<') && n != writer)
@@ -168,10 +172,48 @@ public sealed class LayeringTests
     public void The_read_side_of_access_management_can_only_read_tuples()
     {
         // AccessQueryService lists grants and group membership. It takes IRelationshipReader, so it cannot write one.
-        var result = Types.InAssembly(Application).That().HaveName("AccessQueryService")
+        var result = Types.InAssembly(AccessManagement).That().HaveName("AccessQueryService")
             .ShouldNot().HaveDependencyOn(typeof(IRelationshipStore).FullName!).GetResult();
         Assert.True(result.IsSuccessful);
-        Assert.Single(Types.InAssembly(Application).That().HaveName("AccessQueryService").GetTypes());
+        Assert.Single(Types.InAssembly(AccessManagement).That().HaveName("AccessQueryService").GetTypes());
+    }
+
+    /// <summary>
+    /// Access Management is entered through <see cref="IAccessCommands"/> and <see cref="IAccessQueries"/> only, so moving it
+    /// to a program of its own means another implementation of those two and nothing else.
+    /// </summary>
+    [Fact]
+    public void Access_management_shows_the_rest_of_the_application_nothing_but_its_registration()
+    {
+        Assert.Equal([typeof(AccessManagementServiceCollectionExtensions)], AccessManagement.GetExportedTypes());
+
+        var projects = SourceProjects();
+        Assert.Equal(["Poc.Application"], projects["Poc.AccessManagement"].Projects);
+        Assert.Equal(["Poc.Api"], projects.Where(p => p.Value.Projects.Contains("Poc.AccessManagement")).Select(p => p.Key));
+    }
+
+    /// <summary>
+    /// Only Access Management reads or writes the grant audit and applies the directory rules. The exceptions are the
+    /// adapters that implement the two stores and the composition root that registers them.
+    /// </summary>
+    [Fact]
+    public void Only_access_management_uses_the_grant_audit_and_the_group_directory()
+    {
+        string[] stores = [typeof(IGrantAuditStore).FullName!, typeof(IDirectoryStore).FullName!];
+        var dependents = new[] { Domain, Application, AccessManagement, Infrastructure }
+            .SelectMany(a => Types.InAssembly(a).That().HaveDependencyOnAny(stores).GetTypes())
+            .Select(t => t.FullName!)
+            .Where(n => !n.Contains('+') && !n.Contains('<') && !stores.Contains(n))
+            .Order().ToList();
+        Assert.Equal(
+            [
+                "Poc.AccessManagement.AccessQueryService",
+                "Poc.AccessManagement.AccessService",
+                "Poc.Infrastructure.InfrastructureServiceCollectionExtensions",
+                "Poc.Infrastructure.Persistence.EfDirectoryStore",
+                "Poc.Infrastructure.Persistence.EfGrantAuditStore",
+            ],
+            dependents);
     }
 
     [Fact]

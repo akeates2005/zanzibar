@@ -275,6 +275,7 @@ authz/            schema.zed, compiled from root.zed, which imports the two part
   teams/<team>/   a team's types, its own rules (validation.yaml) and its ownership entry (team.yaml)
 src/Poc.Domain    aggregates and events, references nothing
 src/Poc.Application   use cases, ports, permission constants
+src/Poc.AccessManagement  grants, groups and the grant audit, reached only through two interfaces in Poc.Application
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery
 src/Poc.Hosting   tokens, error answers and tracing, shared by the two below
 src/Poc.Api       endpoints, the enforcement filter, the deploy and registry commands

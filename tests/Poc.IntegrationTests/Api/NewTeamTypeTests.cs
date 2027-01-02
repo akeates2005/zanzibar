@@ -13,7 +13,7 @@ public sealed class NewTeamTypeTests : ApiTestBase
 {
     private const string Parcel = "shipping/parcel";
 
-    private const string ParcelDefinition = """
+    internal const string ParcelDefinition = """
 
         definition shipping/parcel {
             relation parent: customer

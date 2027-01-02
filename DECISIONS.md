@@ -1046,3 +1046,19 @@ about 3,200 checks a second, 95% under 4.4 ms. The target is 20 ms. This says no
 **Not verified:** several copies at once, a real issuer, Postgres, and the 99.95% target. **Not built:** rate limits, paging of long
 lists, and a pipeline that runs `deploy-schema` and `sync-registry`. In Compose the service starts but serves nobody until somebody
 runs `sync-registry`.
+
+## Access Management split out as a module (2027-01-02; zanzibar-n1k.8)
+
+`src/Poc.AccessManagement` now holds `AccessService`, `AccessQueryService` and `GrantRules`. They are internal. The rest of the
+application sees `IAccessCommands`, `IAccessQueries` and the refusal codes (`src/Poc.Application/Access/AccessManagementContract.cs`).
+
+- **A module in the API, not a program of its own.** The PRD says "API is one process with three internal contexts", and this is one of
+  them. A second program would need its own database for users, groups and the audit, and nobody needs it yet. Claude chose this as a
+  default and **Andrew has not confirmed it**. Moving it out later means another implementation of the two interfaces, plus that database.
+- **The default grant is a call through the interface,** as are seeding and `bootstrap-admin`.
+- **The endpoints stay in `Poc.Api`.** They are HTTP over the two interfaces and share its access filter and its OpenAPI document.
+- **The grant audit and the group directory are used by this module only.** Groups share the application database, because a group's
+  owner is a customer and both reach the engine through one outbox.
+- **A deployed schema is used within 10 seconds, with no restart** (`PocOptions.SchemaCheckInterval`): the watchdog that checks for a
+  lost schema now reads the access model again too. A read that began earlier never replaces a later one.
+- **Shown able to fail:** 5 deliberate breaks each failed a test.

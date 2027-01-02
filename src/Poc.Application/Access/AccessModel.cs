@@ -105,7 +105,8 @@ public sealed class AccessModel
 
 /// <summary>
 /// The current <see cref="AccessModel"/>. Start-up loads it from the engine right after writing the schema, before the API
-/// reports ready; until then it is <see cref="AccessModel.Empty"/>.
+/// reports ready; until then it is <see cref="AccessModel.Empty"/>. After that it is read again as it ages, so a schema that
+/// another team deploys takes effect without a restart.
 /// </summary>
 public sealed class AccessModelSource(ISchemaStore schema, TimeProvider? time = null)
 {
@@ -118,9 +119,18 @@ public sealed class AccessModelSource(ISchemaStore schema, TimeProvider? time = 
     {
         // The age counts from before the read, so the model is never older than it says.
         var at = _time.GetTimestamp();
-        var model = AccessModel.FromSchema(await schema.ReflectAsync(ct).ConfigureAwait(false));
-        Volatile.Write(ref _loaded, new Loaded(model, at));
-        return model;
+        var read = new Loaded(AccessModel.FromSchema(await schema.ReflectAsync(ct).ConfigureAwait(false)), at);
+
+        // Reads can overlap. One that began earlier may have seen an older schema, so it never replaces a later one.
+        var held = Volatile.Read(ref _loaded);
+        while (held is null || held.At <= read.At)
+        {
+            var found = Interlocked.CompareExchange(ref _loaded, read, held);
+            if (ReferenceEquals(found, held)) return read.Model;
+            held = found;
+        }
+
+        return held.Model;
     }
 
     /// <summary>The current model, read again first if it is older than <paramref name="maxAge"/>, so that a deployed schema is noticed.</summary>

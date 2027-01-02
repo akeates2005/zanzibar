@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\Poc.Domain\Poc.Domain.csproj" />
     <ProjectReference Include="..\..\src\Poc.Application\Poc.Application.csproj" />
     <ProjectReference Include="..\..\src\Poc.Infrastructure\Poc.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Poc.AccessManagement\Poc.AccessManagement.csproj" />
     <ProjectReference Include="..\..\src\Poc.Api\Poc.Api.csproj" />
     <ProjectReference Include="..\..\src\Poc.DevIssuer\Poc.DevIssuer.csproj" />
     <ProjectReference Include="..\..\src\Poc.AuthzService\Poc.AuthzService.csproj" />

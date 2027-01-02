@@ -1,3 +1,4 @@
+using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Application.Common;
@@ -6,20 +7,20 @@ using Poc.Application.Queries;
 using Poc.Domain.Access;
 using Poc.Domain.Directory;
 
-namespace Poc.Application.Access;
+namespace Poc.AccessManagement;
 
 /// <summary>
 /// The read side of Access Management: who holds what on an object, why, and the audit of how it got there. It reads
 /// tuples (never writes them) because grant listings are exactly where relations, not permissions, are the subject.
 /// </summary>
-public sealed class AccessQueryService(
+internal sealed class AccessQueryService(
     IRelationshipReader tuples,
     IGrantAuditStore audit,
     IDirectoryQueries directory,
     ICommerceQueries commerce,
     IAuthorizer authorizer,
     AccessModelSource accessModel,
-    ObjectHierarchy hierarchy)
+    ObjectHierarchy hierarchy) : IAccessQueries
 {
     private const string AdminEffect = "admin";
     private const string ViewEffect = "view";
@@ -106,7 +107,7 @@ public sealed class AccessQueryService(
     {
         RequirePermission(resource.Type, permission);
         if (!(await directory.GetUsersAsync([userId], ct).ConfigureAwait(false)).ContainsKey(userId))
-            throw new RuleViolationException(GrantRules.Codes.UnknownSubject, $"User '{userId}' does not exist.");
+            throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"User '{userId}' does not exist.");
         return await authorizer.ExplainAsync(SubjectRef.User(userId), permission, resource, ct).ConfigureAwait(false);
     }
 

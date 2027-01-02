@@ -102,7 +102,7 @@ public sealed class ProjectorTests : PocTestBase
     {
         await AddWalletAsync("doomed");
         await FlushAsync();
-        await InScopeAsync(sp => sp.GetRequiredService<AccessService>().GrantAsync(
+        await InScopeAsync(sp => sp.GetRequiredService<IAccessCommands>().GrantAsync(
             Actor.System, new GrantTarget(Res("commerce/wallet", "doomed"), WalletSchema.Relations.Viewer, SubjectRef.User("erin")), Ct));
         Assert.True(await CanAsync("erin", WalletSchema.Permissions.View, Res("commerce/wallet", "doomed")));
 
@@ -128,7 +128,7 @@ public sealed class ProjectorTests : PocTestBase
 
         await InScopeAsync(async sp =>
         {
-            var access = sp.GetRequiredService<AccessService>();
+            var access = sp.GetRequiredService<IAccessCommands>();
             await access.DeleteGroupAsync(Actor.ForUser("alice"), "uk-contractors", Ct);
         });
 
@@ -143,7 +143,7 @@ public sealed class ProjectorTests : PocTestBase
     {
         await InScopeAsync(async sp =>
         {
-            var access = sp.GetRequiredService<AccessService>();
+            var access = sp.GetRequiredService<IAccessCommands>();
             await access.CreateGroupAsync(Actor.ForUser("alice"), Poc.Domain.Directory.GroupOwnerType.Customer, "acme", "Everywhere", Ct, "everywhere");
             var members = SubjectRef.GroupMembers("everywhere");
             await access.GrantAsync(Actor.System, new GrantTarget(Res("customer", "acme"), CustomerSchema.Relations.Viewer, members), Ct);
@@ -154,7 +154,7 @@ public sealed class ProjectorTests : PocTestBase
         });
         Assert.Equal(5, (await AllTuplesAsync()).Count(t => t.Subject.Id == "everywhere"));
 
-        await InScopeAsync(sp => sp.GetRequiredService<AccessService>().DeleteGroupAsync(Actor.ForUser("alice"), "everywhere", Ct));
+        await InScopeAsync(sp => sp.GetRequiredService<IAccessCommands>().DeleteGroupAsync(Actor.ForUser("alice"), "everywhere", Ct));
 
         Assert.DoesNotContain(await AllTuplesAsync(), t => t.Subject.Id == "everywhere" || t.Resource.Id == "everywhere");
     }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Poc.AccessManagement;
 using Poc.Application.Authorization;
 using Poc.Infrastructure;
 using Poc.Infrastructure.Persistence;
@@ -55,6 +56,7 @@ public sealed class PocHost : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddPocInfrastructure(options);
+        services.AddAccessManagement();
         services.Replace(ServiceDescriptor.Singleton<IRelationshipStore>(sp =>
             faults = new FaultInjectingRelationshipStore(new SpiceDbRelationshipStore(sp.GetRequiredService<SpiceDbConnection>()))));
 

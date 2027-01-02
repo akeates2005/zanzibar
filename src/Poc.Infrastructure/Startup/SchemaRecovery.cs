@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Poc.Application.Access;
 using Poc.Application.Authorization;
 
 namespace Poc.Infrastructure.Startup;
@@ -152,8 +153,12 @@ public sealed partial class SchemaRecovery(
     private partial void LogServingAgain();
 }
 
-/// <summary>Every <see cref="PocOptions.SchemaCheckInterval"/>, checks that the engine still holds its schema.</summary>
-public sealed partial class EngineWatchdog(SchemaRecovery recovery, PocOptions options, ILogger<EngineWatchdog> logger) : BackgroundService
+/// <summary>
+/// Every <see cref="PocOptions.SchemaCheckInterval"/>, checks that the engine still holds its schema and, when it does, reads
+/// the access model from it again. So a deployed schema is in use within one interval, with no restart.
+/// </summary>
+public sealed partial class EngineWatchdog(
+    SchemaRecovery recovery, AccessModelSource accessModel, PocOptions options, ILogger<EngineWatchdog> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -164,7 +169,8 @@ public sealed partial class EngineWatchdog(SchemaRecovery recovery, PocOptions o
             {
                 try
                 {
-                    await recovery.ProbeAsync(stoppingToken).ConfigureAwait(false);
+                    if (await recovery.ProbeAsync(stoppingToken).ConfigureAwait(false) == EngineStatus.Ok)
+                        await accessModel.LoadAsync(stoppingToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

@@ -1,3 +1,4 @@
+using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Application.Common;
@@ -6,17 +7,7 @@ using Poc.Application.Projection;
 using Poc.Domain.Access;
 using Poc.Domain.Directory;
 
-namespace Poc.Application.Access;
-
-/// <summary>A relation granted (or revoked) on a resource to a subject.</summary>
-public sealed record GrantTarget(ResourceRef Resource, string Relation, SubjectRef Subject)
-{
-    public Relationship ToRelationship() => new(Resource, Relation, Subject);
-}
-
-public sealed record GrantResult(long AuditId, string ZedToken);
-
-public sealed record GroupCommandResult(string GroupId, bool AuthorisationPending);
+namespace Poc.AccessManagement;
 
 /// <summary>
 /// Access Management: grants, revokes, group membership and group lifecycle. This and the projector are the only
@@ -24,7 +15,7 @@ public sealed record GroupCommandResult(string GroupId, bool AuthorisationPendin
 /// the tuple, mark the row Applied with the ZedToken. A failed tuple write marks it Failed and surfaces as a 503.
 /// Grants use touch and revokes use delete, so repeating either is safe.
 /// </summary>
-public sealed class AccessService(
+internal sealed class AccessService(
     IAuthorizer authorizer,
     IRelationshipStore tuples,
     IGrantAuditStore audit,
@@ -36,7 +27,7 @@ public sealed class AccessService(
     IAccessLog log,
     AccessModelSource accessModel,
     ObjectHierarchy hierarchy,
-    TimeProvider time)
+    TimeProvider time) : IAccessCommands
 {
     // ---- Grants on business objects -----------------------------------------------------------------------------
 
@@ -60,14 +51,14 @@ public sealed class AccessService(
         if (grant.Subject.Type == GroupSchema.Type)
         {
             var group = await directory.FindGroupAsync(grant.Subject.Id, ct).ConfigureAwait(false)
-                ?? throw new RuleViolationException(GrantRules.Codes.UnknownSubject, $"Group '{grant.Subject.Id}' does not exist.");
+                ?? throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"Group '{grant.Subject.Id}' does not exist.");
             GrantRules.RequireGroupInScope(group, placement.RootCustomerId);
             if (GrantRules.RequiresPlatformAdministrator(group.OwnerType))
                 await PlatformAdministrator.RequireAsync(authorizer, actor, ct).ConfigureAwait(false);
         }
         else if (action == GrantAction.Grant && !await directory.UserExistsAsync(grant.Subject.Id, ct).ConfigureAwait(false))
         {
-            throw new RuleViolationException(GrantRules.Codes.UnknownSubject, $"User '{grant.Subject.Id}' does not exist.");
+            throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"User '{grant.Subject.Id}' does not exist.");
         }
 
         return await ApplyAuditedAsync(actor, action, grant, ct).ConfigureAwait(false);
@@ -94,7 +85,7 @@ public sealed class AccessService(
         if (member.Type == GroupSchema.Type)
         {
             var child = await directory.FindGroupAsync(member.Id, ct).ConfigureAwait(false)
-                ?? throw new RuleViolationException(GrantRules.Codes.UnknownSubject, $"Group '{member.Id}' does not exist.");
+                ?? throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"Group '{member.Id}' does not exist.");
             if (action == GrantAction.Grant)
             {
                 GrantRules.RequireNestable(container, child);
@@ -104,13 +95,13 @@ public sealed class AccessService(
                     SubjectRef.GroupMembers(container.Id), GroupSchema.Relations.Member, new ResourceRef(GroupSchema.Type, child.Id), ct)
                     .ConfigureAwait(false);
                 if (wouldCycle)
-                    throw new RuleViolationException(GrantRules.Codes.GroupCycle,
+                    throw new RuleViolationException(GrantRuleCodes.GroupCycle,
                         $"Group '{container.Id}' is already a member of '{child.Id}'; nesting '{child.Id}' inside it would create a cycle.");
             }
         }
         else if (action == GrantAction.Grant && !await directory.UserExistsAsync(member.Id, ct).ConfigureAwait(false))
         {
-            throw new RuleViolationException(GrantRules.Codes.UnknownSubject, $"User '{member.Id}' does not exist.");
+            throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"User '{member.Id}' does not exist.");
         }
 
         return await ApplyAuditedAsync(actor, action, new GrantTarget(groupRef, GroupSchema.Relations.Member, member), ct)
@@ -168,7 +159,7 @@ public sealed class AccessService(
             throw new AuthorizationUnavailableException("AccessModel", "The access model has not been read from the engine yet.", isTransient: true);
         return model.IsResourceType(resourceType)
             ? AccessModel.ManageAccessPermission
-            : throw new RuleViolationException(GrantRules.Codes.UnknownRelation, $"{resourceType} takes no direct grants.");
+            : throw new RuleViolationException(GrantRuleCodes.UnknownRelation, $"{resourceType} takes no direct grants.");
     }
 
     private async Task RequireAsync(Actor actor, string permission, ResourceRef resource, CancellationToken ct)
