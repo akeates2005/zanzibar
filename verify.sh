@@ -164,7 +164,7 @@ stage "Web: the same journeys against the published API serving the client (rehe
 # `dotnet publish` output in the Production environment with the built client in wwwroot, every setting from the environment,
 # and the issuer reached by a different name than its tokens carry: everything about `docker compose up` but the runtime.
 (cd web && npm run e2e:published --silent 2>&1 | grep -vE 'WebServer|chunk|dynamic import|codeSplitting|chunkSize' | tail -12) ; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "published-build rehearsal"
-pass "10 Playwright journeys against the published API serving the built client"
+pass "the same 10 journeys, and the page's security policy, against the published API serving the built client"
 
 stage "Test hygiene: no engine, API or issuer processes left behind"
 # Test engines are started with --metrics-enabled=false (the dev helper keeps metrics on), so any survivor is a test leak.

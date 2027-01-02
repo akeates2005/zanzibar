@@ -130,19 +130,14 @@ builder.Services.AddOpenApi(o =>
 
 var app = builder.Build();
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// The built client, when one is present (the container image puts it in wwwroot): static files plus a fallback to index.html
-// so client-side routes survive a reload. The fallback never answers for /api, /health or the API description, which must keep
-// returning JSON problems rather than a web page.
-var webRoot = app.Environment.WebRootPath;
-var serveClient = webRoot is not null && File.Exists(Path.Combine(webRoot, "index.html"));
-if (serveClient)
-{
-    app.UseDefaultFiles();
-    app.UseStaticFiles();
-}
+// The built client, when one is present (the container image puts it in wwwroot): its files, and its page from ClientPage below.
+var indexHtml = app.Environment.WebRootPath is { } webRoot ? Path.Combine(webRoot, "index.html") : null;
+var clientPage = File.Exists(indexHtml) ? new ClientPage(await File.ReadAllTextAsync(indexHtml), config["Authentication:Authority"]) : null;
+if (clientPage is not null) app.UseStaticFiles();
 app.UseCors();
 app.UseMiddleware<ReadinessMiddleware>();
 app.UseAuthentication();
@@ -159,11 +154,7 @@ SystemEndpoints.Map(api);
 SystemEndpoints.MapHealth(app);
 app.MapOpenApi().AllowAnonymous().WithMetadata(new AccessRequirement.Anonymous("The API description contains no data."));
 
-if (serveClient)
-{
-    app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|api$|health|openapi/).*)}", "index.html").AllowAnonymous()
-        .WithMetadata(new AccessRequirement.Anonymous("The built client's entry page: static, no data."));
-}
+clientPage?.Map(app);
 
 await app.RunAsync();
 return 0;

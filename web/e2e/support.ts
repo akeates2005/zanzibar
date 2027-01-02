@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test';
 
 export const API = 'http://127.0.0.1:5080';
 export const ISSUER = 'http://127.0.0.1:5090';
@@ -16,6 +16,18 @@ export const DISPLAY_NAMES: Record<string, string> = {
   grace: 'Grace Green',
   frank: 'Frank Foster',
 };
+
+/** Fails a journey in which the browser blocked anything under the page's Content-Security-Policy, even if the journey itself worked. */
+export const test = base.extend({
+  page: async ({ page }, runJourney) => {
+    const blocked: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('Content Security Policy')) blocked.push(message.text());
+    });
+    await runJourney(page);
+    expect(blocked, 'blocked by the Content-Security-Policy').toEqual([]);
+  },
+});
 
 /** A token for a seeded user, fetched from the stub issuer exactly as the client does. */
 export async function tokenFor(request: APIRequestContext, userId: string): Promise<string> {

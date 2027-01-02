@@ -14,6 +14,10 @@ import { theme } from './theme';
 import { ApiError } from './api/problem';
 import { App, SignInFallback } from './App';
 import { AuthProvider } from './auth/AuthContext';
+import { cspNonce } from './cspNonce';
+
+// A dialog's scroll lock adds a style element through `get-nonce`, which looks here. Mantine's own styles use getStyleNonce below.
+Object.assign(window, { __webpack_nonce__: cspNonce() });
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -30,7 +34,7 @@ if (!root) throw new Error('The page has no #root element.');
 
 createRoot(root).render(
   <StrictMode>
-    <MantineProvider theme={theme} defaultColorScheme="auto">
+    <MantineProvider getStyleNonce={cspNonce} theme={theme} defaultColorScheme="auto">
       <Notifications position="bottom-right" />
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>

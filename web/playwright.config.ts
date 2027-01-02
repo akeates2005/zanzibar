@@ -23,6 +23,7 @@ const compose = process.env.E2E_MODE === 'compose';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: published || compose ? [] : 'served.spec.ts', // needs the client as the API serves it
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

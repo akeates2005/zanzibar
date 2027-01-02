@@ -187,7 +187,7 @@ The integration test fixture will sit behind an interface so it can start a nati
 - **The API serves the built client** (the PRD's "static build served by the API container"), so there is no separate `web` service and the Compose app lives on **:5080**, not 5173. The fallback to `index.html` uses `{*path:nonfile:regex(...)}`: without `nonfile` the fallback route matches asset paths first and ASP.NET's static-file middleware, which skips any request that already matched an endpoint, never serves them (found by a failing test). The regex keeps `/api`, `/health` and `/openapi` out of the fallback so they stay JSON. The fallback declares its access (anonymous, no data) like every other endpoint.
 - **Two settings make a container network work.** `Authentication:MetadataAddress` lets the API fetch discovery and keys from `http://issuer:5090` while `Authority` stays the public name tokens carry; and the stub issuer's discovery document points `jwks_uri` at the address the document was *requested* on, not at its public name. Both are tested with a public issuer name that does not resolve at all.
 - **The API image runs in Production** with everything from the environment (nothing from `appsettings.Development.json`); the issuer image must run in Development (it refuses otherwise). Images run as the base image's non-root `app` user, use the floating `9.0` tags (to be pinned to a digest once they have been built), and bake in no secret. There are no container healthchecks: the runtime image has no curl, and `/health` is available to an orchestrator.
-- **No security headers or CSP are set** on the static client (Mantine injects inline styles, which would need a considered policy). Recorded as a known gap for anything beyond a demonstration.
+- **No security headers or CSP are set** on the static client (Mantine injects inline styles, which would need a considered policy). Recorded as a known gap for anything beyond a demonstration. **Closed 2027-01-02:** see "Security headers on the web client".
 - **The README's ten-minute demonstration is itself a test.** Its steps 2, 4, 5, 6 and 7 are Playwright journeys (`e2e/demo.spec.ts`), run against both the dev stack and the published build, so the script cannot drift from the application. Steps 1 and 8 need a person or a stopped engine and are covered by other tests.
 
 **Quality gates added**
@@ -1087,3 +1087,22 @@ service uses the same ones.
 - **Shown able to fail:** 23 deliberate breaks each failed a test.
 
 **Not verified:** a real issuer, and a program outside this repository (`zanzibar-bil`).
+
+## Security headers on the web client (2027-01-02; zanzibar-5wr)
+
+Andrew chose the strict policy with a one-time code over relaxed styles or basic headers only.
+
+- **The page runs only its own scripts and styles,** calls only its own origin and the token issuer's, and cannot be framed
+  (`src/Poc.Api/Hosting/ClientPage.cs`). The issuer's origin comes from `Authentication:Authority`.
+- **A nonce for styles, new on every load.** Mantine adds `style` elements while the page runs, and some depend on the screen, so a fixed list
+  of hashes cannot cover them. `style-src 'self'` alone was tried and breaks the layout. The API therefore fills in the page for each request and
+  sends it with `no-store`. Vite writes the placeholder (`html.cspNonce`), and the API refuses to start with a client built without it.
+- **The client passes the nonce on in two places** (`web/src/main.tsx`): Mantine's `getStyleNonce`, and `__webpack_nonce__`, which is where the
+  library behind a dialog's scroll lock looks.
+- **Every response** also gets `nosniff`, `no-referrer`, and a policy that loads nothing, including answers from the exception handler.
+- **No HSTS,** because this application serves plain HTTP; it belongs to whatever ends TLS in front of it.
+- **The browser tests fail if anything is blocked,** and two more check that injected scripts and styles do nothing and that the colour switch
+  works. They run where the API serves the client (`e2e:published`, `e2e:compose`); `vite dev` and `vite preview` send no policy.
+- **Shown able to fail:** 11 deliberate breaks each failed a test.
+
+**Not verified:** browsers other than Chrome, and a real issuer that signs people in by redirect.
