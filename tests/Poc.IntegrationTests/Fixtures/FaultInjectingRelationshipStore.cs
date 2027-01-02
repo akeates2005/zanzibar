@@ -6,7 +6,7 @@ namespace Poc.IntegrationTests.Fixtures;
 /// Wraps the real store to simulate the ways a network and an engine really fail, so resilience paths run through the real
 /// projector and commands. Every other call passes straight through to the real SpiceDB.
 /// </summary>
-public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : IRelationshipStore
+public sealed class FaultInjectingRelationshipStore(IConditionalRelationshipStore inner) : IConditionalRelationshipStore
 {
     private readonly object _gate = new();
     private Random _random = new(1);
@@ -47,15 +47,27 @@ public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : 
         }
     }
 
-    public async Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct)
+    /// <summary>When set, runs once just before the next write reaches the engine: what somebody else did in between.</summary>
+    public Func<Task>? BeforeNextWrite { get; set; }
+
+    public Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct) => WriteAsync(updates, [], ct);
+
+    public async Task<string> WriteAsync(
+        IReadOnlyCollection<RelationshipUpdate> updates, IReadOnlyCollection<RelationshipPrecondition> preconditions, CancellationToken ct)
     {
         WriteCalls++;
+        if (BeforeNextWrite is { } before)
+        {
+            BeforeNextWrite = null;
+            await before();
+        }
+
         ThrowIfDown("WriteRelationships");
         ThrowIfWritesDown("WriteRelationships");
         MaybeFlap("WriteRelationships");
         if (PoisonWrite?.Invoke(updates) == true)
             throw new AuthorizationUnavailableException("WriteRelationships", "InvalidArgument: injected poison", isTransient: false);
-        var token = await inner.WriteAsync(updates, ct);
+        var token = await inner.WriteAsync(updates, preconditions, ct);
         if (LoseResponseAfterWrite)
             throw new AuthorizationUnavailableException("WriteRelationships", "DeadlineExceeded: injected lost response (the write did land)", isTransient: true);
         return token;
@@ -73,7 +85,7 @@ public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : 
         return inner.AnyAsync(filter, ct);
     }
 
-    public Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
+    public Task<string?> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
     {
         ThrowIfDown("DeleteRelationships");
         ThrowIfWritesDown("DeleteRelationships");

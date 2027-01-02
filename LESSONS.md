@@ -216,7 +216,7 @@ being*. Where a lesson has a longer story, it points there.
 
 ## 10. What worked and should be kept
 
-- One source of truth for the model: `authz/validation.yaml` is read by `zed validate` *and* by the .NET and HTTP tests.
+- One source of truth for the model: `authz/core/validation.yaml` is read by `zed validate` *and* by the .NET and HTTP tests.
 - Real-engine integration tests, with the engine started by the test and cleaned up by a reaper.
 - Per-phase exit criteria that are executable, with the commit message carrying the `verify.sh` summary.
 - Mutation scripts as first-class tooling (apply, run filtered tests, restore, report, and fail loudly if the edit did not apply).

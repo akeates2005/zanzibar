@@ -22,9 +22,19 @@ need zed; need spicedb; need bash
 
 # --- Phase 1: the model, proven in isolation -------------------------------------------------
 stage "Schema: zed validate (seed tuples + full access matrix)"
-for rules in authz/validation.yaml authz/*.validation.yaml; do
+# schema.zed is the compiled output of root.zed, committed so that the app, the tests and deploy-schema all read one file.
+compiled="$(mktemp -d)"
+zed schema compile authz/root.zed --out "$compiled/schema.zed" || { rm -rf "${compiled:?}"; fail "authz/root.zed does not compile"; }
+diff authz/schema.zed "$compiled/schema.zed"; stale=$?
+rm -rf "${compiled:?}"
+(( stale == 0 )) || fail "authz/schema.zed is not what authz/root.zed compiles to. Run: zed schema compile authz/root.zed --out authz/schema.zed"
+# A schema file that root.zed does not import would be reviewed but never deployed.
+while IFS= read -r part; do
+  grep -qxF "import \"${part#authz/}\"" authz/root.zed || fail "authz/root.zed does not import $part"
+done < <(find authz/core authz/teams -name '*.zed')
+while IFS= read -r rules; do
   zed validate --fail-on-warn "$rules" || fail "$rules"
-done
+done < <(find authz -name '*validation.yaml' | sort)
 zed validate --fail-on-warn authz/schema.zed || fail "authz/schema.zed"
 # Guard against the matrix being silently thinned: each of the 10 users x 7 PRD columns must be asserted
 # (true or false; zed checks the value against the schema). Presence is checked by name, not by count.
@@ -33,11 +43,11 @@ for u in priya sam alice bob heidi carol dave erin grace frank; do
   for cell in customer:acme#view commerce/domain:acme-uk#admin commerce/wallet:uk-ops#spend \
               commerce/subscription:m365-e3#change_quantity commerce/subscription:m365-e3#cancel commerce/wallet:ie-ops#view \
               customer:globex#view; do
-    grep -qxE "\s+- \"${cell}@user:${u}\"" authz/validation.yaml || { red "matrix cell not asserted: ${cell}@user:${u}"; missing=$((missing+1)); }
+    grep -qxE "\s+- \"${cell}@user:${u}\"" authz/core/validation.yaml || { red "matrix cell not asserted: ${cell}@user:${u}"; missing=$((missing+1)); }
   done
 done
-(( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/validation.yaml"
-pass "zed validate: schema + every *validation.yaml (all 70 PRD matrix cells present and passing)"
+(( missing == 0 )) || fail "$missing PRD matrix cell(s) missing from authz/core/validation.yaml"
+pass "zed validate: schema.zed matches its sources + every *validation.yaml (all 70 PRD matrix cells present and passing)"
 
 stage "Schema: loads into a live SpiceDB"
 SMOKE_PORT="${VERIFY_SPICEDB_PORT:-50061}"; SMOKE_METRICS="${VERIFY_SPICEDB_METRICS_PORT:-9091}"
@@ -63,7 +73,7 @@ if command -v docker >/dev/null 2>&1; then
   docker compose config -q || fail "docker-compose.yml"
   pass "docker compose config"
 else
-  skip "compose" "docker not installed (DECISIONS.md D2/D3): the images were never built or run; their runtime configuration is rehearsed by the published-build stage"
+  skip "compose" "docker not installed (DECISIONS.md D2/D3): CI builds and runs the images; their runtime configuration is rehearsed by the published-build stage"
 fi
 
 # --- Phase 2+: .NET --------------------------------------------------------------------------
@@ -83,6 +93,23 @@ pass "dotnet format --verify-no-changes"
 stage ".NET: build (nullable on, warnings are errors)"
 dotnet build Poc.sln -c Release --nologo -v quiet || fail "dotnet build"
 pass "dotnet build (Release, warnings as errors)"
+
+stage "Schema: the rules between teams (deploy-schema --check)"
+# The same command that deploys, against the SpiceDB started above: the names, the contract for a team's type, and what one
+# team's rules may reach in another's. It has no production schema to compare with here.
+Poc__SpiceDb__Endpoint="http://localhost:$SMOKE_PORT" Poc__SpiceDb__PresharedKey="$SMOKE_KEY" Poc__SpiceDb__AllowInsecureTransport=true \
+  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll deploy-schema --schema "$PWD/authz/schema.zed" --check || fail "deploy-schema --check"
+pass "deploy-schema --check: the schema keeps the rules between teams"
+
+stage "Schema: the C# constants are current with authz/schema.zed"
+# CLAUDE.md has the commands that write these files.
+constants() { # <file> <--shared | --team prefix>
+  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed "${@:2}" \
+    --namespace Poc.Application.Authorization.Schema --out "src/Poc.Application/Authorization/Schema/$1" --check || fail "schema-constants: $1"
+}
+constants Shared.g.cs --shared
+constants Commerce.g.cs --team commerce
+pass "schema-constants --check: the generated constants match schema.zed"
 
 # Runs one test project and fails if it ran no tests (a misconfigured project must not pass).
 run_tests() { # <label> <project>
@@ -128,7 +155,7 @@ stage "Web: TypeScript strict, ESLint, unit tests, production build"
 pass "client: tsc strict, eslint (0 warnings), vitest, vite build"
 
 stage "Web: Playwright journeys against the native stack (SpiceDB, issuer, API, client) in Chrome"
-# Docker is unavailable (DECISIONS.md D2/D3), so Playwright starts the native processes itself. Chrome must be installed.
+# Playwright starts the native processes itself, so this needs no Docker. CI also runs the journeys against Compose. Chrome must be installed.
 command -v google-chrome >/dev/null 2>&1 || fail "google-chrome is required for the end-to-end journeys"
 (cd web && npx --no-install playwright test 2>&1 | grep -vE 'WebServer|chunk|dynamic import|codeSplitting|chunkSize' | tail -12) ; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "Playwright journeys"
 pass "10 Playwright journeys (the PRD's five, plus the README demonstration)"
@@ -137,13 +164,13 @@ stage "Web: the same journeys against the published API serving the client (rehe
 # `dotnet publish` output in the Production environment with the built client in wwwroot, every setting from the environment,
 # and the issuer reached by a different name than its tokens carry: everything about `docker compose up` but the runtime.
 (cd web && npm run e2e:published --silent 2>&1 | grep -vE 'WebServer|chunk|dynamic import|codeSplitting|chunkSize' | tail -12) ; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail "published-build rehearsal"
-pass "10 Playwright journeys against the published API serving the built client"
+pass "the same 10 journeys, and the page's security policy, against the published API serving the built client"
 
 stage "Test hygiene: no engine, API or issuer processes left behind"
 # Test engines are started with --metrics-enabled=false (the dev helper keeps metrics on), so any survivor is a test leak.
 # The end-to-end stack is identified by its fixed ports and project names.
 # Anchored to the executable (the command line must start with it), so a shell whose text merely mentions these names never matches.
-leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer)\.dll' || true)"
+leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer|Poc\.AuthzService)\.dll' || true)"
 if [[ -n "$leaks" ]]; then
   printf '%s\n' "$leaks" | cut -c1-160
   fail "the test run left SpiceDB, API or issuer processes running"

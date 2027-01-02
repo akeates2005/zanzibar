@@ -2,13 +2,14 @@ using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Infrastructure.SpiceDb;
 using Poc.IntegrationTests.Fixtures;
+using Poc.UnitTests.Authorization;
 
 namespace Poc.IntegrationTests.Deployment;
 
 /// <summary>What the real engine reports for each kind of difference, and how it is classified.</summary>
 public sealed class SchemaComparisonTests : IAsyncLifetime
 {
-    private const string Spender = "    relation spender: user | group#member";
+    private const string Spender = "relation spender: user | group#member";
     private const string Spend = "permission spend = spender + admin";
     private const string Weekdays = "caveat on_weekdays(weekday int) {\n    weekday < 6\n}\n";
 
@@ -49,13 +50,13 @@ public sealed class SchemaComparisonTests : IAsyncLifetime
 
         Assert.False(plan.NeedsApproval);
         Assert.Empty(plan.Missing);
-        Assert.Equal(SchemaRequirements.Types.Select(t => $"new type '{t}'").Order(), plan.Changes.Select(c => c.Description).Order());
+        Assert.Equal(SchemaModel.Load().Types.Keys.Select(t => $"new type '{t}'").Order(), plan.Changes.Select(c => c.Description).Order());
     }
 
     [Fact]
     public async Task A_permission_in_use_that_is_left_out_is_missing_on_an_empty_engine_and_on_a_current_one()
     {
-        var candidate = Edit(Live, "    permission top_up = admin\n", "");
+        var candidate = Edit(Live, "permission top_up = admin\n", "");
         Assert.Equal(["permission 'top_up' on 'commerce/wallet'"], (await PlanAsync(candidate)).Missing);
 
         await _schema.WriteAsync(Live, Ct);
@@ -77,10 +78,10 @@ public sealed class SchemaComparisonTests : IAsyncLifetime
         { Spend, Spend + "\n    permission audit = admin", "new permission 'audit' on 'commerce/wallet'", false },
         { Spend, Spend + " + viewer", "changed rule of permission 'spend' on 'commerce/wallet'", true },
         { Spend, "permission spend = admin + spender", "changed rule of permission 'spend' on 'commerce/wallet'", true },
-        { "    permission top_up = admin\n", "", "removed permission 'top_up' on 'commerce/wallet'", true },
+        { "permission top_up = admin\n", "", "removed permission 'top_up' on 'commerce/wallet'", true },
         { Spender, Spender + " | user:*", "'user:*' may now hold relation 'spender' on 'commerce/wallet'", true },
-        { Spender, "    relation spender: user", "'group#member' may no longer hold relation 'spender' on 'commerce/wallet'", true },
-        { Spender, "    // Pays.\n" + Spender, "changed comment on relation 'spender' on 'commerce/wallet'", true },
+        { Spender, "relation spender: user","'group#member' may no longer hold relation 'spender' on 'commerce/wallet'", true },
+        { Spender, "// Pays.\n    " + Spender, "changed comment on relation 'spender' on 'commerce/wallet'", true },
     };
 
     [Theory]

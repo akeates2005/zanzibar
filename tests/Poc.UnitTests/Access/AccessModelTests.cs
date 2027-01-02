@@ -117,11 +117,47 @@ public sealed class AccessModelTests
         Assert.True(source.Current.IsGrantable("commerce/wallet", "spender"));
     }
 
+    [Fact]
+    public async Task A_read_that_began_earlier_never_replaces_a_later_one()
+    {
+        // The engine answers the first read only after the second has finished, and with the schema from before a deployment.
+        var schema = new HeldSchema();
+        var source = new AccessModelSource(schema);
+        var slow = source.LoadAsync(CancellationToken.None);
+        var fast = source.LoadAsync(CancellationToken.None);
+
+        schema.Reads[1].SetResult(SchemaModel.Load().Definitions);
+        var newer = await fast;
+        schema.Reads[0].SetResult(SchemaModel.Parse(People).Definitions);
+
+        Assert.Same(newer, await slow);
+        Assert.Same(newer, source.Current);
+    }
+
+    private sealed class HeldSchema : ISchemaStore
+    {
+        public List<TaskCompletionSource<IReadOnlyList<ReflectedDefinition>>> Reads { get; } = [];
+
+        public Task<string?> ReadAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReflectedDefinition>> ReflectAsync(CancellationToken ct)
+        {
+            Reads.Add(new TaskCompletionSource<IReadOnlyList<ReflectedDefinition>>());
+            return Reads[^1].Task;
+        }
+    }
+
     private sealed class FixedSchema(IReadOnlyList<ReflectedDefinition> definitions) : ISchemaStore
     {
         public Task<string?> ReadAsync(CancellationToken ct) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<SchemaDifference>> CompareAsync(string schemaText, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<ReflectedDefinition>> ReflectAsync(CancellationToken ct) => Task.FromResult(definitions);
     }

@@ -46,7 +46,7 @@ Written from the .NET 9 to 10 upgrade (commit `0ed7165`, 2026-11-20) and the .NE
 4. OpenAPI: rebuild the transformer in `src/Poc.Api/Program.cs` against the new Microsoft.OpenApi. Keep
    `OpenApiVersion = OpenApi3_0` unless Andrew decides otherwise. Regenerate `web/openapi.json` and `schema.ts`
    (see `CLAUDE.md`, "Commands"), then review the document diff: the meaning must not change.
-5. Dockerfiles: the `sdk:<N>.0` and `aspnet:<N>.0` tags. These can't be tested here (D2, D3, D7), so say so.
+5. Dockerfiles: the `sdk:<N>.0` and `aspnet:<N>.0` tags. CI's `compose` job tests them (D3, D7).
 6. Stale references: `git grep -n -E "net<old>|\.NET <old>|<old>\.0\." -- '*.md' .claude scripts`. Fix them **before**
    the final `verify.sh`. In the .NET 10 upgrade they were missed and needed a second commit.
 7. `DECISIONS.md`: a section for the upgrade, listing each behaviour change accepted and what was not verified.
@@ -72,7 +72,7 @@ Versions and line numbers are as of 2026-11-30. Check them again before using th
     (NU1510, expected to fail under `TreatWarningsAsErrors`; not tested).
   - `Program.cs:170`: `Dictionary<string, OpenApiMediaType>` should become a dictionary of `IOpenApiMediaType`
     (AspNetCore.OpenApi 11.0.0 needs Microsoft.OpenApi `[3.11.0, 4.0.0)`; the edit itself is not re-sourced or tested).
-  - Dockerfile tags: `src/Poc.Api/Dockerfile:17,24` and `src/Poc.DevIssuer/Dockerfile:5,11` (untestable, D3 and D7).
+  - Dockerfile tags: `src/Poc.Api/Dockerfile:17,24` and `src/Poc.DevIssuer/Dockerfile:5,11` (CI's `compose` job tests them).
 - Recommended: OpenTelemetry 1.20.x to 1.21.0. For the ASP.NET Core instrumentation, 1.21.0 is the first stable version
   with a `net11.0` target
   ([changelog](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/blob/main/src/OpenTelemetry.Instrumentation.AspNetCore/CHANGELOG.md)).

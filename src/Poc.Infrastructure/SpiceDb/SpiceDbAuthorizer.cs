@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Poc.Application.Authorization;
+using Poc.Application.Common;
 using Az = Authzed.Api.V1;
 
 namespace Poc.Infrastructure.SpiceDb;
@@ -10,20 +11,45 @@ namespace Poc.Infrastructure.SpiceDb;
 /// <see cref="IAuthorizer"/> over SpiceDB. Fail-closed: only an explicit <c>HasPermission</c> answer is true.
 /// Conditional results (caveats) count as denied; the schema defines no caveats, so none are expected.
 /// </summary>
-public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILogger<SpiceDbAuthorizer> logger) : IAuthorizer
+public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILogger<SpiceDbAuthorizer> logger)
+    : IAuthorizer, IAuthorizerAtRevision, ICheckExplainer
 {
+    private string? _zedToken;
+
+    private Az.Consistency Consistency => _zedToken is null
+        ? SpiceDbConnection.FullyConsistent
+        : new() { AtLeastAsFresh = new Az.ZedToken { Token = _zedToken } };
+
+    public IAuthorizer AtLeastAsFreshAs(string zedToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(zedToken);
+        return new SpiceDbAuthorizer(connection, logger) { _zedToken = zedToken };
+    }
+
+    private async Task<T> RunAsync<T>(string operation, Func<DateTime, Task<T>> call, CancellationToken ct)
+    {
+        try
+        {
+            return await connection.RunAsync(operation, call, ct).ConfigureAwait(false);
+        }
+        catch (AuthorizationUnavailableException ex) when (_zedToken is not null && ex.InnerException is RpcException { StatusCode: StatusCode.InvalidArgument })
+        {
+            throw new RuleViolationException("invalid_zed_token", "The engine does not accept this ZedToken.");
+        }
+    }
+
     public async Task<bool> CheckAsync(SubjectRef subject, string permission, ResourceRef resource, CancellationToken ct)
     {
         RequireName(permission);
         var request = new Az.CheckPermissionRequest
         {
-            Consistency = SpiceDbConnection.FullyConsistent,
+            Consistency = Consistency,
             Resource = resource.ToProto(),
             Subject = subject.ToProto(),
             Permission = permission,
         };
         var started = Stopwatch.GetTimestamp();
-        var response = await connection.RunAsync(
+        var response = await RunAsync(
             "CheckPermission",
             deadline => connection.Permissions.CheckPermissionAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
             ct).ConfigureAwait(false);
@@ -40,7 +66,7 @@ public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILog
         if (distinct.Count == 0) return new Dictionary<string, bool>();
         foreach (var p in distinct) RequireName(p);
 
-        var request = new Az.CheckBulkPermissionsRequest { Consistency = SpiceDbConnection.FullyConsistent };
+        var request = new Az.CheckBulkPermissionsRequest { Consistency = Consistency };
         foreach (var p in distinct)
         {
             request.Items.Add(new Az.CheckBulkPermissionsRequestItem
@@ -52,7 +78,7 @@ public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILog
         }
 
         var started = Stopwatch.GetTimestamp();
-        var response = await connection.RunAsync(
+        var response = await RunAsync(
             "CheckBulkPermissions",
             deadline => connection.Permissions.CheckBulkPermissionsAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
             ct).ConfigureAwait(false);
@@ -95,11 +121,11 @@ public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILog
         while (true)
         {
             var requestCursor = cursor;
-            var page = await connection.RunAsync("LookupResources", async deadline =>
+            var page = await RunAsync("LookupResources", async deadline =>
             {
                 var request = new Az.LookupResourcesRequest
                 {
-                    Consistency = SpiceDbConnection.FullyConsistent,
+                    Consistency = Consistency,
                     ResourceObjectType = resourceType,
                     Permission = permission,
                     Subject = subjectProto,
@@ -143,13 +169,13 @@ public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILog
         RequireName(subjectType);
         var request = new Az.LookupSubjectsRequest
         {
-            Consistency = SpiceDbConnection.FullyConsistent,
+            Consistency = Consistency,
             Resource = resource.ToProto(),
             Permission = permission,
             SubjectObjectType = subjectType,
         };
 
-        var items = await connection.RunAsync("LookupSubjects", async deadline =>
+        var items = await RunAsync("LookupSubjects", async deadline =>
         {
             using var call = connection.Permissions.LookupSubjects(request, deadline: deadline, cancellationToken: ct);
             var all = new List<Az.LookupSubjectsResponse>();
@@ -179,14 +205,14 @@ public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILog
         RequireName(permission);
         var request = new Az.CheckPermissionRequest
         {
-            Consistency = SpiceDbConnection.FullyConsistent,
+            Consistency = Consistency,
             Resource = resource.ToProto(),
             Subject = subject.ToProto(),
             Permission = permission,
             WithTracing = true,
         };
         var started = Stopwatch.GetTimestamp();
-        var response = await connection.RunAsync(
+        var response = await RunAsync(
             "CheckPermission",
             deadline => connection.Permissions.CheckPermissionAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync,
             ct).ConfigureAwait(false);

@@ -1,0 +1,24 @@
+/** Cut-down types. The leak needs only a parent chain and one arrow into another team's type. */
+definition user {}
+
+definition customer {
+    relation administrator: user
+
+    permission admin = administrator
+}
+
+/** Owned by the billing team. */
+definition billing/wallet {
+    relation parent: customer
+    relation spender: user
+
+    permission spend = spender + parent->admin
+}
+
+/** Owned by the shipping team. `payer->spend` lets whoever can spend from the paying wallet see the parcel. */
+definition shipping/parcel {
+    relation parent: customer
+    relation payer: billing/wallet
+
+    permission view = parent->admin + payer->spend
+}

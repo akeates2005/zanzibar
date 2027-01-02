@@ -1,7 +1,11 @@
 using System.Reflection;
 using System.Xml.Linq;
 using NetArchTest.Rules;
+using Poc.AccessManagement;
+using Poc.Application.Access;
 using Poc.Application.Authorization;
+using Poc.Application.Persistence;
+using Poc.AuthzClient;
 using Poc.Infrastructure.SpiceDb;
 
 namespace Poc.UnitTests.Architecture;
@@ -14,6 +18,7 @@ public sealed class LayeringTests
 {
     private static readonly Assembly Domain = Assembly.Load("Poc.Domain");
     private static readonly Assembly Application = typeof(IAuthorizer).Assembly;
+    private static readonly Assembly AccessManagement = typeof(AccessManagementServiceCollectionExtensions).Assembly;
     private static readonly Assembly Infrastructure = typeof(SpiceDbConnection).Assembly;
 
     private static string RepoRoot()
@@ -65,7 +70,7 @@ public sealed class LayeringTests
     [Fact]
     public void No_source_project_other_than_Infrastructure_uses_grpc_or_authzed_types()
     {
-        foreach (var assembly in new[] { Domain, Application })
+        foreach (var assembly in new[] { Domain, Application, AccessManagement })
         {
             var result = Types.InAssembly(assembly).ShouldNot()
                 .HaveDependencyOnAny("Authzed", "Grpc", "Google.Protobuf", "Poc.Infrastructure").GetResult();
@@ -96,7 +101,8 @@ public sealed class LayeringTests
     /// <summary>
     /// PRD rule 6: Commerce code never writes tuples. Only these types may touch the relationship store: the projector
     /// and Access Management (the two writers), reconciliation repair and the start-up reset (both named in the PRD), and
-    /// the adapter that implements it. Anything new must be added here deliberately.
+    /// the adapter that implements it; the registry sync, which writes only the registry's own types; and the platform
+    /// service's writes for other teams' programs, which this application does not register. Anything new must be added here deliberately.
     /// </summary>
     [Fact]
     public void Only_the_named_components_may_depend_on_the_relationship_store()
@@ -105,21 +111,23 @@ public sealed class LayeringTests
         {
             "Poc.Infrastructure.SpiceDb.SpiceDbRelationshipStore",
             "Poc.Infrastructure.Projection.OutboxProjector",
-            "Poc.Application.Access.AccessService",
+            "Poc.AccessManagement.AccessService",
             "Poc.Application.Reconciliation.ReconciliationService",
             "Poc.Infrastructure.Startup.StartupSequence",
+            "Poc.Infrastructure.Deployment.RegistrySync",
+            "Poc.Application.Registry.TeamWrites",
             // Composition root: these only register the interface in the container; they never call it.
             "Poc.Infrastructure.SpiceDb.ServiceCollectionExtensions",
             "Poc.Infrastructure.InfrastructureServiceCollectionExtensions",
         };
-        var store = typeof(IRelationshipStore).FullName!;
+        string[] stores = [typeof(IRelationshipStore).FullName!, typeof(IConditionalRelationshipStore).FullName!];
 
-        foreach (var assembly in new[] { Domain, Application, Infrastructure })
+        foreach (var assembly in new[] { Domain, Application, AccessManagement, Infrastructure })
         {
-            var dependents = Types.InAssembly(assembly).That().HaveDependencyOn(store).GetTypes()
+            var dependents = Types.InAssembly(assembly).That().HaveDependencyOnAny(stores).GetTypes()
                 .Select(t => t.FullName!)
                 .Where(n => !n.Contains('+') && !n.Contains('<')) // skip compiler-generated nested types
-                .Where(n => n != store)
+                .Where(n => !stores.Contains(n))
                 .Order().ToList();
             Assert.Empty(dependents.Except(allowed));
         }
@@ -146,7 +154,7 @@ public sealed class LayeringTests
     public void Only_demo_startup_and_the_deploy_command_may_write_the_schema()
     {
         var writer = typeof(ISchemaWriter).FullName!;
-        var dependents = new[] { Domain, Application, Infrastructure }
+        var dependents = new[] { Domain, Application, AccessManagement, Infrastructure }
             .SelectMany(a => Types.InAssembly(a).That().HaveDependencyOn(writer).GetTypes())
             .Select(t => t.FullName!)
             .Where(n => !n.Contains('+') && !n.Contains('<') && n != writer)
@@ -165,10 +173,65 @@ public sealed class LayeringTests
     public void The_read_side_of_access_management_can_only_read_tuples()
     {
         // AccessQueryService lists grants and group membership. It takes IRelationshipReader, so it cannot write one.
-        var result = Types.InAssembly(Application).That().HaveName("AccessQueryService")
+        var result = Types.InAssembly(AccessManagement).That().HaveName("AccessQueryService")
             .ShouldNot().HaveDependencyOn(typeof(IRelationshipStore).FullName!).GetResult();
         Assert.True(result.IsSuccessful);
-        Assert.Single(Types.InAssembly(Application).That().HaveName("AccessQueryService").GetTypes());
+        Assert.Single(Types.InAssembly(AccessManagement).That().HaveName("AccessQueryService").GetTypes());
+    }
+
+    /// <summary>
+    /// Access Management is entered through <see cref="IAccessCommands"/> and <see cref="IAccessQueries"/> only, so moving it
+    /// to a program of its own means another implementation of those two and nothing else.
+    /// </summary>
+    [Fact]
+    public void Access_management_shows_the_rest_of_the_application_nothing_but_its_registration()
+    {
+        Assert.Equal([typeof(AccessManagementServiceCollectionExtensions)], AccessManagement.GetExportedTypes());
+
+        var projects = SourceProjects();
+        Assert.Equal(["Poc.Application"], projects["Poc.AccessManagement"].Projects);
+        Assert.Equal(["Poc.Api"], projects.Where(p => p.Value.Projects.Contains("Poc.AccessManagement")).Select(p => p.Key));
+    }
+
+    /// <summary>
+    /// The client library is what other teams' programs reference. It uses the ports and nothing else of this application, so it
+    /// can become a package of its own once the ports do (zanzibar-2fv), and it has no way to the engine.
+    /// </summary>
+    [Fact]
+    public void The_client_library_uses_the_ports_and_nothing_else_of_this_application()
+    {
+        var client = typeof(AuthzClientOptions).Assembly;
+        Assert.Equal(["Poc.Application"], SourceProjects()["Poc.AuthzClient"].Projects);
+        Assert.Equal(["Microsoft.Extensions.DependencyInjection.Abstractions"], SourceProjects()["Poc.AuthzClient"].Packages);
+
+        var others = Application.GetTypes().Select(t => t.Namespace).Where(n => n is not (null or "Poc.Application.Authorization")).Distinct().ToArray();
+        Assert.Contains("Poc.Application.Commerce", others);
+        var result = Types.InAssembly(client).ShouldNot().HaveDependencyOnAny([.. others!, "Poc.Domain"]).GetResult();
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    /// <summary>
+    /// Only Access Management reads or writes the grant audit and applies the directory rules. The exceptions are the
+    /// adapters that implement the two stores and the composition root that registers them.
+    /// </summary>
+    [Fact]
+    public void Only_access_management_uses_the_grant_audit_and_the_group_directory()
+    {
+        string[] stores = [typeof(IGrantAuditStore).FullName!, typeof(IDirectoryStore).FullName!];
+        var dependents = new[] { Domain, Application, AccessManagement, Infrastructure }
+            .SelectMany(a => Types.InAssembly(a).That().HaveDependencyOnAny(stores).GetTypes())
+            .Select(t => t.FullName!)
+            .Where(n => !n.Contains('+') && !n.Contains('<') && !stores.Contains(n))
+            .Order().ToList();
+        Assert.Equal(
+            [
+                "Poc.AccessManagement.AccessQueryService",
+                "Poc.AccessManagement.AccessService",
+                "Poc.Infrastructure.InfrastructureServiceCollectionExtensions",
+                "Poc.Infrastructure.Persistence.EfDirectoryStore",
+                "Poc.Infrastructure.Persistence.EfGrantAuditStore",
+            ],
+            dependents);
     }
 
     [Fact]

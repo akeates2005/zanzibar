@@ -1,0 +1,37 @@
+# What the ownership registry allows. `zed validate authz/core/registry.validation.yaml` must pass.
+# team-b uses one permission that team-a exports. `dropped` was a client of team-a until it was taken out.
+schemaFile: ../schema.zed
+relationships: |-
+  authz/team:team-a#owner@user:ann
+  authz/team:team-a#client@authz/client:a-api
+  authz/team:team-a#deployer@authz/client:a-ci
+  authz/namespace:alpha#owner@authz/team:team-a
+  authz/namespace:_shared#reader@authz/team:team-a
+  authz/team:team-b#client@authz/client:b-api
+  authz/namespace:beta#owner@authz/team:team-b
+  authz/namespace:_shared#reader@authz/team:team-b
+  authz/export:alpha/wallet|spend#reader@authz/team:team-b
+assertions:
+  assertTrue:
+    - "authz/namespace:alpha#write@authz/client:a-api"
+    - "authz/namespace:alpha#read@authz/client:a-api"
+    - "authz/namespace:alpha#deploy@authz/client:a-ci"
+    - "authz/namespace:_shared#read@authz/client:a-api"
+    - "authz/namespace:_shared#read@authz/client:b-api"
+    - "authz/export:alpha/wallet|spend#read@authz/client:b-api"
+  assertFalse:
+    # another team's types
+    - "authz/namespace:alpha#write@authz/client:b-api"
+    - "authz/namespace:alpha#read@authz/client:b-api"
+    - "authz/namespace:alpha#deploy@authz/client:b-api"
+    - "authz/export:alpha/wallet|view#read@authz/client:b-api"
+    # the shared types may be read, never written
+    - "authz/namespace:_shared#write@authz/client:a-api"
+    # deploying, acting and owning are separate
+    - "authz/namespace:alpha#deploy@authz/client:a-api"
+    - "authz/namespace:alpha#write@authz/client:a-ci"
+    - "authz/namespace:alpha#read@authz/client:a-ci"
+    - "authz/namespace:alpha#write@user:ann"
+    # not in the registry, or no longer
+    - "authz/namespace:alpha#write@authz/client:dropped"
+    - "authz/namespace:_shared#read@authz/client:dropped"

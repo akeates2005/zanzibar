@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What a team's program references to use the platform service: the ports over HTTP, and the service's own contract. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Poc.Application\Poc.Application.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Poc.UnitTests" />
+  </ItemGroup>
+</Project>

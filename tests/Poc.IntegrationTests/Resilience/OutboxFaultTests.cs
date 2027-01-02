@@ -185,11 +185,11 @@ public sealed class OutboxFaultTests : PocTestBase
     {
         var target = new GrantTarget(Res("commerce/domain", "acme-ie"), "viewer", SubjectRef.User("erin"));
         Host.Faults.WritesDown = true;
-        await Assert.ThrowsAsync<AuthorizationUnavailableException>(() => InScopeAsync(sp => sp.GetRequiredService<AccessService>().GrantAsync(Actor.ForUser("alice"), target, Ct)));
+        await Assert.ThrowsAsync<AuthorizationUnavailableException>(() => InScopeAsync(sp => sp.GetRequiredService<IAccessCommands>().GrantAsync(Actor.ForUser("alice"), target, Ct)));
         Host.Faults.WritesDown = false;
         Assert.False(await CanAsync("erin", "view", Res("commerce/domain", "acme-ie")));
 
-        await InScopeAsync(sp => sp.GetRequiredService<AccessService>().GrantAsync(Actor.ForUser("alice"), target, Ct));
+        await InScopeAsync(sp => sp.GetRequiredService<IAccessCommands>().GrantAsync(Actor.ForUser("alice"), target, Ct));
 
         Assert.True(await CanAsync("erin", "view", Res("commerce/domain", "acme-ie")));
         Assert.Equal(["Failed", "Applied"], (await AuditAsync()).Where(a => a.ResourceId == "acme-ie" && a.SubjectId == "erin").Select(a => a.Status.ToString()).ToArray());
@@ -216,7 +216,7 @@ public sealed class OutboxFaultTests : PocTestBase
     {
         Host.Faults.Down = true;
         GroupCommandResult result = default!;
-        await InScopeAsync(async sp => result = await sp.GetRequiredService<AccessService>().CreateGroupAsync(Actor.ForUser("alice"), GroupOwnerType.Customer, "acme", "Later", Ct, "later"));
+        await InScopeAsync(async sp => result = await sp.GetRequiredService<IAccessCommands>().CreateGroupAsync(Actor.ForUser("alice"), GroupOwnerType.Customer, "acme", "Later", Ct, "later"));
         Assert.True(result.AuthorisationPending);
 
         Host.Faults.Down = false;

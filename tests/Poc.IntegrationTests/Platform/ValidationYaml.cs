@@ -3,7 +3,7 @@ using Poc.Application.Authorization;
 namespace Poc.IntegrationTests.Platform;
 
 /// <summary>
-/// Reads authz/validation.yaml, the single source of truth for the seed tuples and the access matrix, so the .NET tests
+/// Reads authz/core/validation.yaml, the single source of truth for the seed tuples and the access matrix, so the .NET tests
 /// and <c>zed validate</c> can never disagree about what the PRD says.
 /// </summary>
 public static class ValidationYaml
@@ -15,7 +15,7 @@ public static class ValidationYaml
         var seed = new List<Relationship>();
         var assertions = new List<Assertion>();
         string section = "";
-        foreach (var raw in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "authz", "validation.yaml")))
+        foreach (var raw in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "authz", "core", "validation.yaml")))
         {
             var line = raw.TrimEnd();
             var trimmed = line.Trim();

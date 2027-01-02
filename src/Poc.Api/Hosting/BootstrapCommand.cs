@@ -1,3 +1,4 @@
+using Poc.AccessManagement;
 using Poc.Application.Authorization;
 using Poc.Domain.Common;
 using Poc.Infrastructure;
@@ -46,6 +47,7 @@ public static class BootstrapCommand
             services.AddLogging(logging => logging.AddConfiguration(configuration.GetSection("Logging"))
                 .AddConsole(console => console.LogToStandardErrorThreshold = LogLevel.Trace));
             services.AddPocInfrastructure(options);
+            services.AddAccessManagement();
             configure?.Invoke(services);
 
             await using var provider = services.BuildServiceProvider();

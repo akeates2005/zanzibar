@@ -88,14 +88,15 @@ public sealed class ApiHost : IAsyncDisposable
     /// issuer binds it, so in a parallel run another process can take it in between (seen 2026-11-18 under three
     /// concurrent suites: "address already in use"). As for the engine, a taken port is retried on a new one.
     /// </summary>
-    internal static async Task<(WebApplication Issuer, TokenFactory Tokens, string Url)> StartIssuerAsync(string? publicIssuer, Func<int> pickPort)
+    internal static async Task<(WebApplication Issuer, TokenFactory Tokens, string Url)> StartIssuerAsync(
+        string? publicIssuer, Func<int> pickPort, params string[] more)
     {
         const int Attempts = 3;
         for (var attempt = 1; ; attempt++)
         {
             var url = $"http://127.0.0.1:{pickPort()}";
             var issuer = DevIssuerApp.Build(
-                ["--environment=Development", $"--urls={url}", $"--Issuer:Issuer={publicIssuer ?? url}", "--Issuer:Audience=poc-api", "--Logging:LogLevel:Default=Warning"], out var tokens);
+                ["--environment=Development", $"--urls={url}", $"--Issuer:Issuer={publicIssuer ?? url}", "--Issuer:Audience=poc-api", "--Logging:LogLevel:Default=Warning", .. more], out var tokens);
             try
             {
                 await issuer.StartAsync();

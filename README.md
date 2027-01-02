@@ -5,7 +5,7 @@ domain, wallet or subscription is decided by [SpiceDB](https://authzed.com/spice
 to show that a hierarchy, inheritance, groups and nested groups, isolation between customers, and instant revocation can all
 be expressed in one small schema and kept correct by tests that run against the real engine.
 
-- **Engine:** SpiceDB (memory datastore) with one schema, `authz/schema.zed`.
+- **Engine:** SpiceDB (memory datastore) with one schema, `authz/schema.zed`, compiled from a shared part and one folder per team.
 - **API:** .NET 10 modular monolith, ASP.NET Core minimal APIs, SQLite in memory through EF Core.
 - **Client:** React 19, TypeScript (strict), Vite, TanStack Query, React Router, Mantine.
 - **Sign-in:** a stub token issuer that publishes OIDC discovery and keys, so the API validates tokens exactly as it would
@@ -59,18 +59,15 @@ then `/api` answers 503. `curl http://localhost:5080/health` says when it is rea
 
 Stop with `Ctrl-C` in each terminal and `scripts/spicedb-local.sh stop`.
 
-### Docker Compose (written, not yet run)
+### Docker Compose
 
 ```bash
 docker compose up --build        # then open http://localhost:5080
 ```
 
-`docker-compose.yml` and the two Dockerfiles exist and pass static checks (localhost-only ports, pinned SpiceDB, no baked
-secrets, non-root images), but **they have never been built or run**: Docker was not available where this was developed. What
-*is* verified is everything about them except the container runtime: `npm run e2e:published` (in `web/`) runs the five browser
-journeys against the same `dotnet publish` output the image contains, serving the built client, in the Production environment,
-with every setting from the environment and the issuer reached by a different name than its tokens carry. If `docker compose
-up` misbehaves, suspect the images first, then compare with that rehearsal.
+With it running and healthy, `npm run e2e:compose` (in `web/`) runs the browser journeys against it. They reset its data. CI
+does the same from a clean checkout on every push (`.github/workflows/ci.yml`). If `docker compose up` misbehaves, compare it
+with `npm run e2e:published`, which runs the same publish output natively.
 
 In Compose the app is on **:5080** (the API serves the client), not :5173.
 
@@ -101,7 +98,7 @@ platform
 | **grace** | administrator of Globex | the other customer: complete isolation |
 | **frank** | nothing | the empty state |
 
-The acceptance test for the whole build is this table: `authz/validation.yaml` asserts all 70 cells of the access matrix and
+The acceptance test for the whole build is this table: `authz/core/validation.yaml` asserts all 70 cells of the access matrix and
 `zed validate` proves them before any application code runs.
 
 ## A ten-minute demonstration
@@ -191,6 +188,9 @@ mkdir -p "$HOME/zanzibar-data"
 #    use an absolute path: `dotnet run` starts the command in the project's directory
 dotnet run --project src/Poc.Api -- deploy-schema --schema "$PWD/authz/schema.zed"
 
+#    then write who owns which types, from the team.yaml files
+dotnet run --project src/Poc.Api -- sync-registry --schema "$PWD/authz/schema.zed"
+
 # 2. create the first platform administrator, once
 dotnet run --project src/Poc.Api -- bootstrap-admin --id priya --name "Priya Patel" --email priya@zanzibar.example
 
@@ -200,11 +200,13 @@ dotnet run --project src/Poc.Api
 
 If step 2 is interrupted, run the same command again. It refuses a system that already holds data.
 
-**Changing the schema.** Run `deploy-schema` again with the new file. It needs `zed` on the PATH, and works in this order:
+**Changing the schema.** Edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, never `authz/schema.zed`, and compile:
+`zed schema compile authz/root.zed --out authz/schema.zed`. Then run `deploy-schema` again with the new file. It needs `zed` on the
+PATH, and works in this order:
 
-1. It runs every `*validation.yaml` beside the schema, and refuses a schema that fails one or that lacks something the
-   application uses. Nothing overrides these two refusals.
-2. It lists every difference from the live schema. New types, relations, permissions and caveats are safe and deploy
+1. It refuses a schema that its source files do not compile to, that fails a `*validation.yaml` in the folder, that breaks the rules
+   between teams (`ARCHITECTURE.md` 3.4), or that lacks something the application uses. Nothing overrides these refusals.
+2. It lists every difference from the live schema, with the other teams' permissions that each one changes. New types, relations, permissions and caveats are safe and deploy
    straight away, unless a rule already points at the new name.
 3. Anything else needs approval. The command writes nothing, prints a code and exits with 3. Read the list, then run the
    same command with `--approve <code>`. The code stops working if the file, the live schema or the SpiceDB address changes.
@@ -268,11 +270,17 @@ that the database and the engine agree.
 ## Layout
 
 ```
-authz/            schema.zed, validation.yaml (the matrix) and roles.validation.yaml (rules the matrix has no user for)
+authz/            schema.zed, compiled from root.zed, which imports the two parts below
+  core/           the platform's shared types, the matrix (validation.yaml) and the permissions teams may build on (contract.yaml)
+  teams/<team>/   a team's types, its own rules (validation.yaml) and its ownership entry (team.yaml)
 src/Poc.Domain    aggregates and events, references nothing
-src/Poc.Application   use cases, ports, permission constants
+src/Poc.Application   use cases, ports, permission constants (generated from the schema)
+src/Poc.AccessManagement  grants, groups and the grant audit, reached only through two interfaces in Poc.Application
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery
-src/Poc.Api       endpoints, authentication, the enforcement filter
+src/Poc.Hosting   tokens, error answers and tracing, shared by the two below
+src/Poc.Api       endpoints, the enforcement filter, the deploy and registry commands
+src/Poc.AuthzClient  the client library for those programs, and the platform service's contract
+src/Poc.AuthzService  the platform service that other teams' programs call (port 5070)
 src/Poc.DevIssuer the stub token issuer
 web/              the React client, its generated API types, and the Playwright journeys
 tests/            unit + architecture tests, and integration tests against a real SpiceDB

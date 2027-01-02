@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { API, openAs, resetData, switchTo, tokenFor } from './support';
+import { API, openAs, resetData, switchTo, test, tokenFor } from './support';
 
 /** The five journeys from the PRD, each starting from the seed scenario. */
 test.beforeEach(async ({ request }) => {

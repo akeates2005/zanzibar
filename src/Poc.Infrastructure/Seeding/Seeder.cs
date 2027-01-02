@@ -18,7 +18,7 @@ public sealed class Seeder(
     IRepository<Subscription> subscriptions,
     IRepository<Group> groups,
     IUnitOfWork unitOfWork,
-    AccessService access,
+    IAccessCommands access,
     TimeProvider time)
 {
     /// <summary>One transaction: every row and its outbox messages commit together.</summary>

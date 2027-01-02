@@ -49,8 +49,9 @@ public sealed partial class StartupSequence(
 
             await projector.RunExclusiveAsync(async () =>
             {
-                // Every type that can hold tuples, as the engine reports it, so the reset is complete for every team's types.
-                foreach (var type in model.TypesWithRelations)
+                // Every type that can hold tuples, as the engine reports it, so the reset is complete for every team's types. The
+                // ownership registry is not application data, and only `sync-registry` could put it back.
+                foreach (var type in model.TypesWithRelations.Where(t => SchemaNames.PrefixOf(t) != SchemaNames.PlatformPrefix))
                     await tuples.DeleteAsync(new RelationshipFilter(type), ct).ConfigureAwait(false);
                 await PocDatabase.ClearAsync(factory, ct).ConfigureAwait(false);
 

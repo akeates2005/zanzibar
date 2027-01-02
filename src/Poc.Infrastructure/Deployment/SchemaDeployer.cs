@@ -1,4 +1,3 @@
-using System.Text;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Infrastructure.SpiceDb;
@@ -26,11 +25,11 @@ public sealed record DeployResult(DeployOutcome Outcome, string? ApprovalCode = 
 /// write replaces everything and takes no precondition, so the deployed schema is read again just before the write and compared
 /// again after it. Two writes in the same moment can still overwrite each other: only one person should deploy at a time.
 /// </summary>
-public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, ZedSchemaValidator validator, SpiceDbOptions engine)
+public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, SchemaGate gate, SpiceDbOptions engine)
 {
     private const int CompareAttempts = 3;
 
-    /// <param name="schemaPath">The schema file, with its validation files beside it.</param>
+    /// <param name="schemaPath">The compiled schema, in the folder that also holds its source files and every team's entry.</param>
     /// <param name="approval">The code from an earlier run, or <c>null</c>.</param>
     /// <param name="checkOnly">Never write.</param>
     /// <param name="announce">Called with every change before anything is written.</param>
@@ -41,9 +40,8 @@ public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, Ze
     {
         ArgumentNullException.ThrowIfNull(announce);
         // Read once: these bytes are what is validated, compared, approved and written.
-        var bytes = await File.ReadAllBytesAsync(schemaPath, ct).ConfigureAwait(false);
-        await validator.ValidateAsync(schemaPath, bytes, ct).ConfigureAwait(false);
-        var text = Encoding.UTF8.GetString(bytes);
+        var (folder, _) = await gate.CheckAsync(schemaPath, ct).ConfigureAwait(false);
+        var text = folder.Text;
 
         var (live, plan) = await CompareAsync(text, ct).ConfigureAwait(false);
         if (plan.Missing.Count > 0)
@@ -52,7 +50,7 @@ public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, Ze
 
         await announce(plan.Changes).ConfigureAwait(false);
 
-        var code = SchemaApproval.CodeFor(engine.Endpoint, live, bytes);
+        var code = SchemaApproval.CodeFor(engine.Endpoint, live, folder.Schema);
         // A code that does not match was given for something else, so it is refused even when these changes would need none.
         if (approval is null ? plan.NeedsApproval : approval != code) return new DeployResult(DeployOutcome.ApprovalNeeded, code);
         if (checkOnly) return new DeployResult(DeployOutcome.Deployable);
@@ -72,11 +70,38 @@ public sealed class SchemaDeployer(ISchemaStore schema, ISchemaWriter writer, Ze
             var live = await schema.ReadAsync(ct).ConfigureAwait(false);
             var differences = await schema.CompareAsync(text, ct).ConfigureAwait(false);
             var definitions = await schema.ReflectAsync(ct).ConfigureAwait(false);
+            var traced = new List<SchemaDifference>();
+            foreach (var difference in differences)
+                traced.Add(difference with { AffectsElsewhere = await AffectedElsewhereAsync(difference, definitions, ct).ConfigureAwait(false) });
             if (await schema.ReadAsync(ct).ConfigureAwait(false) == live)
-                return (live, SchemaChangePlan.Create(live, definitions, differences));
+                return (live, SchemaChangePlan.Create(live, definitions, traced));
         }
 
         throw new SchemaRefusedException("The live schema keeps changing. Nothing was written. Run the command again when nobody else is deploying.");
+    }
+
+    /// <summary>
+    /// The permissions under another prefix that are computed from what this difference changes or removes. Nothing is computed yet
+    /// from something new; whether a rule already names it is the plan's own check.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> AffectedElsewhereAsync(
+        SchemaDifference difference, IReadOnlyList<ReflectedDefinition> live, CancellationToken ct)
+    {
+        IEnumerable<string> members = difference.Kind switch
+        {
+            SchemaDifferenceKind.TypeRemoved => live.Where(d => d.Name == difference.Owner).SelectMany(d => d.Relations.Select(r => r.Name).Concat(d.Permissions)),
+            SchemaDifferenceKind.RelationRemoved or SchemaDifferenceKind.PermissionRemoved or SchemaDifferenceKind.Other => difference.Member is { } member ? [member] : [],
+            _ => [],
+        };
+
+        var affected = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var name in members)
+        {
+            var dependents = await schema.DependentsAsync(new SchemaMember(difference.Owner, name), ct).ConfigureAwait(false);
+            affected.UnionWith(dependents.Where(d => SchemaNames.PrefixOf(d.Type) != SchemaNames.PrefixOf(difference.Owner)).Select(d => d.ToString()));
+        }
+
+        return affected.ToList();
     }
 
     private async Task WriteAsync(string text, CancellationToken ct)

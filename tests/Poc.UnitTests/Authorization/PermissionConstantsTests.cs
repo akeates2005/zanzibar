@@ -7,7 +7,8 @@ namespace Poc.UnitTests.Authorization;
 
 /// <summary>
 /// Fitness function (PRD): the permission and relation constants in Poc.Application and authz/schema.zed must
-/// agree exactly, in both directions.
+/// agree exactly, in both directions, for this application's types and the shared ones. Another team's types need no C# here
+/// (<see cref="SchemaModel.ApplicationTypes"/>).
 /// </summary>
 public sealed class PermissionConstantsTests
 {
@@ -19,6 +20,8 @@ public sealed class PermissionConstantsTests
         .ToArray();
 
     public static TheoryData<string> SchemaTypes => new(Schema.Types.Keys.Order());
+
+    public static TheoryData<string> ApplicationTypes => new(Schema.ApplicationTypes);
 
     private static string TypeNameOf(Type schemaClass) => (string)schemaClass
         .GetField("Type", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()!;
@@ -33,14 +36,14 @@ public sealed class PermissionConstantsTests
     }
 
     [Fact]
-    public void Every_schema_type_has_exactly_one_constants_class_and_vice_versa()
+    public void Every_application_type_has_exactly_one_constants_class_and_vice_versa()
     {
         var classesByType = SchemaClasses.ToDictionary(TypeNameOf, StringComparer.Ordinal);
-        Assert.Equal(Schema.Types.Keys.Order(), classesByType.Keys.Order());
+        Assert.Equal(Schema.ApplicationTypes, classesByType.Keys.Order(StringComparer.Ordinal));
     }
 
     [Theory]
-    [MemberData(nameof(SchemaTypes))]
+    [MemberData(nameof(ApplicationTypes))]
     public void Constants_match_the_schema_for(string typeName)
     {
         var schemaClass = SchemaClasses.Single(c => TypeNameOf(c) == typeName);

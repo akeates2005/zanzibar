@@ -36,8 +36,7 @@ public sealed class AccessApiTests : ApiTestBase
 
         var inherited = grants.GetProperty("inherited").EnumerateArray()
             .Select(g => (g.GetProperty("sourceType").GetString()!, g.GetProperty("sourceName").GetString()!, g.GetProperty("relation").GetString()!,
-                g.GetProperty("effect").GetString()!, g.GetProperty("subject").GetProperty("displayName").GetString()!))
-            .OrderBy(g => g.Item1, StringComparer.Ordinal).ThenBy(g => g.Item3, StringComparer.Ordinal).ThenBy(g => g.Item5, StringComparer.Ordinal).ToList();
+                g.GetProperty("effect").GetString()!, g.GetProperty("subject").GetProperty("displayName").GetString()!)).ToList();
 
         Assert.Equal(
         [
@@ -48,6 +47,21 @@ public sealed class AccessApiTests : ApiTestBase
         ], inherited);
         var direct = grants.GetProperty("direct").EnumerateArray().Single();
         Assert.Equal(("spender", "Finance AP"), (direct.GetProperty("relation").GetString(), direct.GetProperty("subject").GetProperty("displayName").GetString()));
+    }
+
+    [Fact]
+    public async Task Inherited_grants_are_listed_nearest_ancestor_first_then_by_role_and_name()
+    {
+        var alice = await AsAsync("alice");
+        foreach (var user in new[] { "erin", "dave" })
+            await (await alice.PutJsonAsync("/api/access/grants?type=commerce/wallet&id=uk-ops", new { relation = "administrator", subject = UserSubject(user) })).ExpectAsync(HttpStatusCode.OK);
+
+        var grants = await (await alice.GetAsync("/api/access/grants?type=commerce/subscription&id=m365-e3")).ExpectAsync(HttpStatusCode.OK);
+
+        // By type name, the domain would come before the wallet that sits under it.
+        Assert.Equal(
+            ["UK Operations: Dave Dunn", "UK Operations: Erin Evans", "Acme UK: UK IT", "Acme Ltd: Alice Armstrong", "Platform: Priya Patel", "Platform: Support team"],
+            grants.GetProperty("inherited").EnumerateArray().Select(g => $"{g.GetProperty("sourceName").GetString()}: {g.GetProperty("subject").GetProperty("displayName").GetString()}"));
     }
 
     [Fact]

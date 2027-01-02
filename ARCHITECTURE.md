@@ -48,15 +48,15 @@ flowchart LR
 | Stub issuer | Signs tokens for seeded users and publishes OIDC discovery (development only) | `src/Poc.DevIssuer` |
 | Endpoint filter | Enforces each route's declared permission, and refuses any route that has no declaration | `src/Poc.Api/Security/AccessFilter.cs` |
 | Commerce context | Customers, domains, wallets and subscriptions. It raises domain events and never writes tuples | `src/Poc.Application/Commerce/CommerceService.cs` |
-| Access Management | Grants, groups, effective access, the explain function and the grant audit | `src/Poc.Application/Access/` |
+| Access Management | Grants, groups, effective access, the explain function and the grant audit. A module of its own: callers see only `IAccessCommands` and `IAccessQueries` | `src/Poc.AccessManagement/` |
 | Projector | Turns outbox events into structural (`parent`, `owner`) tuples | `src/Poc.Infrastructure/Projection/OutboxProjector.cs` |
 | SpiceDB adapter | Implements the ports over gRPC with Authzed.Net | `src/Poc.Infrastructure/SpiceDb/` |
 | SpiceDB | Holds the schema and every relationship, and answers checks and lookups | `authzed/spicedb:v1.57.1` (`docker-compose.yml:11`) |
 
 **The layering is enforced, not just intended:** `Poc.Domain` references nothing, and `Poc.Application` references only
-the domain. Only `Poc.Infrastructure` may reference Authzed.Net or gRPC. Only named components may depend on the tuple
-writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:59`,
-`:102`, `:139`).
+the domain. Everything in `Poc.AccessManagement` but its registration is internal. Only `Poc.Infrastructure` may reference Authzed.Net or gRPC. Only named components may depend on the tuple
+writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:48`,
+`:56`, `:64`, `:108`, `:187`).
 
 ### 1.2 The two stores and what each owns
 
@@ -101,9 +101,11 @@ definition commerce/wallet {
 - **Groups** are owned by a customer or by the platform, and can be nested (`group#member`).
 - **Application code checks permissions, never relations.** Relations appear in exactly two places: the projector and
   the grant commands (`PRD.md:91`).
-- `authz/validation.yaml` holds the seed tuples and the expected-access matrix (88 assertions), run with `zed validate`
+- `authz/schema.zed` is compiled from `authz/core/` (the shared types) and `authz/teams/<team>/` (each team's own).
+  `verify.sh` fails when it is out of date. `CODEOWNERS` names who reviews each part.
+- `authz/core/validation.yaml` holds the seed tuples and the expected-access matrix (88 assertions), run with `zed validate`
   inside `verify.sh`. The matrix may not change without Andrew's agreement (PRD rule 4).
-  `authz/roles.validation.yaml` holds rules that the matrix has no user for.
+  `authz/teams/commerce/validation.yaml` holds rules that the matrix has no user for.
 
 Three rules can't be written in a Zanzibar schema, so the service enforces them in code (`PRD.md:194-200`):
 
@@ -112,7 +114,7 @@ Three rules can't be written in a Zanzibar schema, so the service enforces them 
 2. Nested groups must have the same owner.
 3. Nesting must not create a cycle.
 
-Rule 1 is stated once (`src/Poc.Application/Access/GrantRules.cs:56`, `:66`). The grant command and the group picker both
+Rule 1 is stated once (`src/Poc.AccessManagement/GrantRules.cs:47`, `:57`). The grant command and the group picker both
 use it, and a two-way test checks every seed object and group: a group is offered if and only if granting it succeeds
 (`tests/Poc.IntegrationTests/Api/GroupScopeAgreementTests.cs`).
 
@@ -161,7 +163,7 @@ sequenceDiagram
 
 ### 1.7 Request flow: a grant
 
-`AccessService.ChangeGrantAsync` (`src/Poc.Application/Access/AccessService.cs:52-73`) runs these steps:
+`AccessService.ChangeGrantAsync` (`src/Poc.AccessManagement/AccessService.cs:40-65`) runs these steps:
 
 1. Check `manage_access` on the resource.
 2. Check that the relation is grantable on that type. The list comes from the engine's schema (section 3.3).
@@ -174,7 +176,7 @@ sequenceDiagram
 
 One built-in policy adds a default grant: a creator who lacks `admin` on a new subscription (a spender) becomes its
 `operator`, through the normal audited grant command
-(`src/Poc.Application/Projection/DefaultGrantPolicy.cs:17`).
+(`src/Poc.Application/Projection/DefaultGrantPolicy.cs:15`).
 
 ### 1.8 Start-up
 
@@ -204,8 +206,8 @@ instead of rebuilding. `bootstrap-admin` gives an empty system its first adminis
 ### 1.9 Deployment
 
 - Locally: four processes (SpiceDB, issuer, API, Vite); see `README.md`.
-- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). **Not verified:** Compose has never
-  run on this machine (D3, D7), so phases 5 and 6 are complete except D3/D7, not accepted.
+- `docker-compose.yml` defines `spicedb`, `issuer` and `api` (`:10`, `:24`, `:38`). CI builds and runs it from
+  a clean checkout on every push, and runs the browser journeys against it (D3, D6, D7).
 
 ---
 
@@ -229,10 +231,12 @@ definition shipping/parcel {
 }
 ```
 
-This example is the type used in `tests/Poc.IntegrationTests/Api/NewTeamTypeTests.cs:18-24`. That test shows such a type
+This example is the type used in `tests/Poc.IntegrationTests/Api/NewTeamTypeTests.cs:16-26`. That test shows such a type
 working through the Access endpoints with **no C# for it anywhere**.
 
-Add your types' expected access to `validation.yaml`, so `zed validate` checks the matrix.
+Put your types in `authz/teams/<team>/<team>.zed`, import that file in `authz/root.zed`, and compile
+(`zed schema compile authz/root.zed --out authz/schema.zed`). Add your types' expected access to `validation.yaml` in the same
+folder, with the line `schemaFile: ../../schema.zed`, so `zed validate` checks it.
 
 ### 2.2 Declare the permission on every endpoint
 
@@ -288,7 +292,7 @@ map to enable or disable controls. The server re-checks every request.
 - Your projector maps each event to `parent` tuples. Handle every event type: an unmapped event throws
   (`ProjectionPlan.cs`, the `_ =>` arm).
 - **Never write grant tuples.** Grants go through Access Management, so the scope rules and audit apply. The layering
-  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:139`).
+  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:108`).
 - When an object is deleted, delete its tuples. An object with no `parent` tuple stops existing as far as the access
   layer is concerned (`ObjectHierarchy.cs:31`).
 
@@ -359,6 +363,8 @@ structural relation that accidentally shows up as a role, because a structural r
 to agree only on the people types, and the platform owns those.
 
 Before a schema is loaded, the model is empty: no type resolves (404) and nothing is grantable (`AccessModel.cs:41`).
+Once it serves, the API reads the schema again every 10 seconds (`PocOptions.SchemaCheckInterval`), so a type that another team
+deploys can be managed without a restart.
 
 ### 3.4 The contract for a team's type
 
@@ -372,8 +378,37 @@ To plug into the shared layer, a team type must:
 5. Have every role accept only `user | group#member`.
 6. Write its `parent` tuple when an object is created and delete its tuples when it is deleted.
 
-Items 1 to 3 and 5 decide whether the type is recognised. Item 4 is a convention that a schema-pipeline lint could
-enforce (Proposed).
+`deploy-schema` refuses a schema that breaks items 1, 2, 3 or 5 (`src/Poc.Application/Authorization/Schema/TeamSchemaRules.cs`).
+Items 4 and 6 are conventions.
+
+**Building on another type.** A rule may follow an arrow into a shared type only to a permission listed in
+`authz/core/contract.yaml`, and into another team's type only to one listed under `exports` in that team's `team.yaml`. What a team
+does not export it may change freely. When it changes something another team's rule depends on, `deploy-schema` names that team's
+permissions and asks for approval.
+
+**Who owns what.** Each `team.yaml` names the team's id, owners, clients, deployers, exports and uses. `sync-registry` copies this into
+SpiceDB as `authz/*` tuples (`authz/core/registry.zed`), and deletes what the files no longer say. Run it after `deploy-schema`. A
+team that goes leaves its id in `authz/core/retired-teams.yaml`, so that nobody gets its access later.
+
+**How a team's program uses it.** It signs in to the issuer as itself and calls `src/Poc.AuthzService` (every route is a `POST` under
+`/v1`):
+
+| Route | For | Limited to |
+|---|---|---|
+| `check`, `lookup-resources`, `lookup-subjects` | Permissions, never relations | Own types, shared types, and exported permissions the team lists under `uses` |
+| `relationships/read` | Raw tuples | Own types |
+| `relationships/write`, `relationships/delete` | One `parent` or reference tuple | Own types, under the same-customer rules. Never a role |
+| `objects/delete` | Everything an object holds | Own types, with nothing under the object |
+
+**From .NET,** reference `src/Poc.AuthzClient` and call `AddAuthzClient` with the two addresses and the program's id and secret. It registers
+the same `IAuthorizer` and `IRelationshipStore` that this application uses over the engine, so the code that asks and writes stays the same. It
+signs in by itself. A refusal is an `AuthzRefusedException` with the code; no answer is an `AuthorizationUnavailableException`, never a yes. One
+`WriteAsync` takes one tuple or one move, because that is what the service takes.
+
+**Constants for your types** come from the schema: `schema-constants` writes them (command in `CLAUDE.md`), and its `--check` finds an old file.
+
+The rules are in `src/Poc.Application/Registry/`. A refusal is 403 for scope, 422 with a code for a rule, 409 when something changed
+in between, and 503 when the engine cannot answer.
 
 ### 3.5 What is not yet safe for several teams
 
@@ -381,14 +416,14 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 
 | Gap | Why it matters | Status |
 |---|---|---|
-| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. The multi-team pipeline is Proposed (steps 2.2 and 7) |
-| **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
-| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Decided 2026-11-29, not built:** the write gateway refuses a reference across teams unless both objects have the same root customer (step 5) |
-| **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | Proposed design (step 7) |
+| **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. **Rules between teams built 2027-01-01** (`zanzibar-n1k.3`). No pipeline runs it yet, because there is no shared engine to deploy to |
+| **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data (not the `authz/*` registry, which it leaves alone) | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
+| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Done 2027-01-02:** the platform service enforces the rules (`StructuralRules.cs`) on every write. It refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
+| **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | **Built:** the registry (`zanzibar-n1k.4`) and the service (`zanzibar-n1k.9`, `src/Poc.AuthzService`) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
 | **In-memory stores** | The app database is SQLite: in memory in demo mode, one file in preserve mode (`src/Poc.Infrastructure/Persistence/PocDatabase.cs`). SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
 | **The resource tree lists only this app's types** | Another team's objects can be reached by link or by the `/access?type=&id=` page, but not by browsing (PRD rule 5 intersects with this app's tables) | By design for now |
-| **No packages yet** | Teams cannot consume the layer yet | Proposed (step 6) |
+| **No packages yet** | A team needs this repository to use the client library, which still references the whole of `Poc.Application` for the ports | **Client built 2027-01-02** (`zanzibar-n1k.10`, `src/Poc.AuthzClient`). Packages are `zanzibar-2fv` |
 
 ### 3.6 Target shape (Proposed; the check path and the registry source were decided 2026-11-29, see `NEXT-STEPS.md` step 7)
 
@@ -431,7 +466,6 @@ flowchart TB
 
 **Not verified:**
 
-- **Docker Compose has never run** (D3, D7).
 - No browser test opens the Access page for another team's type, or for an id that contains `/`, `|`, `+` or `=`.
 - Behaviour on Postgres or CockroachDB. Note that CockroachDB's docs say `fully_consistent` does not guarantee
   read-after-write there (as recorded in `NEXT-STEPS.md`).

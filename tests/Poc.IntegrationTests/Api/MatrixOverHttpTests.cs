@@ -4,7 +4,7 @@ using Poc.IntegrationTests.Platform;
 namespace Poc.IntegrationTests.Api;
 
 /// <summary>
-/// Phase 4 exit criterion, part one: the PRD's 10 x 7 access matrix, taken from authz/validation.yaml, answered through
+/// Phase 4 exit criterion, part one: the PRD's 10 x 7 access matrix, taken from authz/core/validation.yaml, answered through
 /// the HTTP API (a 404 for "cannot view", otherwise the permission map in the object response), and the matching action
 /// endpoints refuse every denied-but-visible cell with a 403 naming the permission.
 /// </summary>

@@ -1,3 +1,4 @@
+using Poc.AccessManagement;
 using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
@@ -33,7 +34,7 @@ public sealed class GrantRulesTests
             ["commerce/wallet"] = ["administrator", "spender", "viewer"],
             ["commerce/subscription"] = ["administrator", "operator", "viewer"],
         };
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), Model.ResourceTypes);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), Model.ResourceTypes.Where(SchemaModel.IsApplicationType));
         foreach (var (type, roles) in expected)
             Assert.Equal(roles, Model.GrantableRelations(type));
 
@@ -60,14 +61,14 @@ public sealed class GrantRulesTests
     public void Anything_else_is_refused_with_a_stable_code(string type, string relation)
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireGrantableRelation(Model, type, relation));
-        Assert.Equal(GrantRules.Codes.UnknownRelation, ex.Code);
+        Assert.Equal(GrantRuleCodes.UnknownRelation, ex.Code);
     }
 
     [Fact]
     public void Before_a_schema_is_loaded_nothing_is_grantable()
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireGrantableRelation(AccessModel.Empty, "customer", "viewer"));
-        Assert.Equal(GrantRules.Codes.UnknownRelation, ex.Code);
+        Assert.Equal(GrantRuleCodes.UnknownRelation, ex.Code);
     }
 
     // ---- subjects -----------------------------------------------------------------------------------------------
@@ -88,7 +89,7 @@ public sealed class GrantRulesTests
     public void Anything_else_is_refused(string type, string id, string? relation)
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireValidSubjectShape(new SubjectRef(type, id, relation)));
-        Assert.Equal(GrantRules.Codes.InvalidSubject, ex.Code);
+        Assert.Equal(GrantRuleCodes.InvalidSubject, ex.Code);
     }
 
     // ---- rule 1: group scope ------------------------------------------------------------------------------------
@@ -101,14 +102,14 @@ public sealed class GrantRulesTests
     public void Rule1_a_customer_group_may_not_be_granted_under_another_customer()
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireGroupInScope(CustomerGroup("uk-it", "acme"), "globex"));
-        Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
     }
 
     [Fact]
     public void Rule1_a_customer_group_may_not_be_granted_on_the_platform_which_has_no_root_customer()
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireGroupInScope(CustomerGroup("uk-it", "acme"), null));
-        Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
     }
 
     [Theory]
@@ -138,7 +139,7 @@ public sealed class GrantRulesTests
                  })
         {
             var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireNestable(container, child));
-            Assert.Equal(GrantRules.Codes.GroupOwnerMismatch, ex.Code);
+            Assert.Equal(GrantRuleCodes.GroupOwnerMismatch, ex.Code);
         }
     }
 
@@ -146,7 +147,7 @@ public sealed class GrantRulesTests
     public void A_group_may_not_be_nested_in_itself()
     {
         var ex = Assert.Throws<RuleViolationException>(() => GrantRules.RequireNestable(CustomerGroup("a", "acme"), CustomerGroup("a", "acme")));
-        Assert.Equal(GrantRules.Codes.GroupSelfNesting, ex.Code);
+        Assert.Equal(GrantRuleCodes.GroupSelfNesting, ex.Code);
     }
 
     // ---- actors -------------------------------------------------------------------------------------------------

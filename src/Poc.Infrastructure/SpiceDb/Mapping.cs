@@ -38,6 +38,12 @@ internal static class Mapping
         Relationship = u.Relationship.ToProto(),
     };
 
+    public static Az.Precondition ToProto(this RelationshipPrecondition p) => new()
+    {
+        Operation = p.MustMatch ? Az.Precondition.Types.Operation.MustMatch : Az.Precondition.Types.Operation.MustNotMatch,
+        Filter = p.Filter.ToProto(),
+    };
+
     public static Az.RelationshipFilter ToProto(this RelationshipFilter f)
     {
         var filter = new Az.RelationshipFilter { ResourceType = f.ResourceType };

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-import { openAs, resetData, switchTo } from './support';
+import { openAs, resetData, switchTo, test } from './support';
 
 /**
  * The README's ten-minute demonstration, automated, so the script cannot drift from what the application does. Each test is one

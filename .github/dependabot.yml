@@ -1,0 +1,23 @@
+# Pull requests for newer container images, which are fixed by version and digest (DECISIONS.md, "Container images and healthchecks").
+# A new major version is a decision, not an update: .NET has its own upgrade steps, and Node must match the version CI uses.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /src/Poc.Api
+      - /src/Poc.AuthzService
+      - /src/Poc.DevIssuer
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # For SpiceDB, change SPICEDB_VERSION and its checksum in workflows/ci.yml in the same pull request; verify.sh fails until they match.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly

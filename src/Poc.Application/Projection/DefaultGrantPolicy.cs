@@ -12,7 +12,7 @@ namespace Poc.Application.Projection;
 /// grant command makes the creator its <c>operator</c>, through the audit like any other. No other creation needs one,
 /// because every other create permission already requires admin.
 /// </summary>
-public sealed class DefaultGrantPolicy(IAuthorizer authorizer, AccessService access)
+public sealed class DefaultGrantPolicy(IAuthorizer authorizer, IAccessCommands access)
 {
     public async Task ApplyAsync(SubscriptionCreated created, CancellationToken ct)
     {

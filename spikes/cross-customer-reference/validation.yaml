@@ -1,0 +1,30 @@
+# One parcel per case. All three belong to customer c2; only who pays for them differs.
+schemaFile: schema.zed
+relationships: |-
+  customer:c1#administrator@user:c1-admin
+  customer:c2#administrator@user:c2-admin
+  billing/wallet:c1-wallet#parent@customer:c1
+  billing/wallet:c1-wallet#spender@user:c1-spender
+  billing/wallet:c2-wallet#parent@customer:c2
+
+  shipping/parcel:unpaid#parent@customer:c2
+
+  shipping/parcel:paid-by-c2#parent@customer:c2
+  shipping/parcel:paid-by-c2#payer@billing/wallet:c2-wallet
+
+  shipping/parcel:paid-by-c1#parent@customer:c2
+  shipping/parcel:paid-by-c1#payer@billing/wallet:c1-wallet
+assertions:
+  assertTrue:
+    - "shipping/parcel:unpaid#view@user:c2-admin"
+    - "shipping/parcel:paid-by-c2#view@user:c2-admin"
+    - "shipping/parcel:paid-by-c1#view@user:c2-admin"
+    # The problem: people of customer c1 see a parcel of customer c2.
+    - "shipping/parcel:paid-by-c1#view@user:c1-admin"
+    - "shipping/parcel:paid-by-c1#view@user:c1-spender"
+  assertFalse:
+    # The controls: without the cross-customer reference, they do not.
+    - "shipping/parcel:unpaid#view@user:c1-admin"
+    - "shipping/parcel:unpaid#view@user:c1-spender"
+    - "shipping/parcel:paid-by-c2#view@user:c1-admin"
+    - "shipping/parcel:paid-by-c2#view@user:c1-spender"

@@ -58,18 +58,34 @@ public sealed class SpiceDbSchemaStore(SpiceDbConnection connection) : ISchemaSt
             return response.Diffs.Select(ToDifference).ToList();
         }, ct);
 
+    public Task<IReadOnlyList<SchemaMember>> DependentsAsync(SchemaMember member, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        return connection.RunAsync<IReadOnlyList<SchemaMember>>("ComputablePermissions", async deadline =>
+        {
+            var request = new Az.ComputablePermissionsRequest
+            {
+                Consistency = SpiceDbConnection.FullyConsistent,
+                DefinitionName = member.Type,
+                RelationName = member.Name,
+            };
+            var response = await connection.Schema.ComputablePermissionsAsync(request, deadline: deadline, cancellationToken: ct).ResponseAsync.ConfigureAwait(false);
+            return response.Permissions.Select(p => new SchemaMember(p.DefinitionName, p.RelationName)).ToList();
+        }, ct);
+    }
+
     private static SchemaDifference ToDifference(Diff diff) => diff.DiffCase switch
     {
         Diff.DiffOneofCase.DefinitionAdded => new(SchemaDifferenceKind.TypeAdded, diff.DefinitionAdded.Name, null,
             $"new type '{diff.DefinitionAdded.Name}'", ToDefinition(diff.DefinitionAdded)),
         Diff.DiffOneofCase.DefinitionRemoved => new(SchemaDifferenceKind.TypeRemoved, diff.DefinitionRemoved.Name, null,
             $"removed type '{diff.DefinitionRemoved.Name}'"),
-        Diff.DiffOneofCase.DefinitionDocCommentChanged => Other(diff.DefinitionDocCommentChanged.Name, null,
+        Diff.DiffOneofCase.DefinitionDocCommentChanged => new(SchemaDifferenceKind.CommentChanged, diff.DefinitionDocCommentChanged.Name, null,
             $"changed comment on type '{diff.DefinitionDocCommentChanged.Name}'"),
 
         Diff.DiffOneofCase.RelationAdded => OfRelation(SchemaDifferenceKind.RelationAdded, "new relation", diff.RelationAdded),
         Diff.DiffOneofCase.RelationRemoved => OfRelation(SchemaDifferenceKind.RelationRemoved, "removed relation", diff.RelationRemoved),
-        Diff.DiffOneofCase.RelationDocCommentChanged => OfRelation(SchemaDifferenceKind.Other, "changed comment on relation", diff.RelationDocCommentChanged),
+        Diff.DiffOneofCase.RelationDocCommentChanged => OfRelation(SchemaDifferenceKind.CommentChanged, "changed comment on relation", diff.RelationDocCommentChanged),
         Diff.DiffOneofCase.RelationSubjectTypeAdded => OfRelation(SchemaDifferenceKind.Other,
             $"'{SubjectOf(diff.RelationSubjectTypeAdded.ChangedSubjectType)}' may now hold relation", diff.RelationSubjectTypeAdded.Relation),
         Diff.DiffOneofCase.RelationSubjectTypeRemoved => OfRelation(SchemaDifferenceKind.Other,
@@ -77,12 +93,12 @@ public sealed class SpiceDbSchemaStore(SpiceDbConnection connection) : ISchemaSt
 
         Diff.DiffOneofCase.PermissionAdded => OfPermission(SchemaDifferenceKind.PermissionAdded, "new permission", diff.PermissionAdded),
         Diff.DiffOneofCase.PermissionRemoved => OfPermission(SchemaDifferenceKind.PermissionRemoved, "removed permission", diff.PermissionRemoved),
-        Diff.DiffOneofCase.PermissionDocCommentChanged => OfPermission(SchemaDifferenceKind.Other, "changed comment on permission", diff.PermissionDocCommentChanged),
+        Diff.DiffOneofCase.PermissionDocCommentChanged => OfPermission(SchemaDifferenceKind.CommentChanged, "changed comment on permission", diff.PermissionDocCommentChanged),
         Diff.DiffOneofCase.PermissionExprChanged => OfPermission(SchemaDifferenceKind.Other, "changed rule of permission", diff.PermissionExprChanged),
 
         Diff.DiffOneofCase.CaveatAdded => new(SchemaDifferenceKind.CaveatAdded, diff.CaveatAdded.Name, null, $"new caveat '{diff.CaveatAdded.Name}'"),
         Diff.DiffOneofCase.CaveatRemoved => Other(diff.CaveatRemoved.Name, null, $"removed caveat '{diff.CaveatRemoved.Name}'"),
-        Diff.DiffOneofCase.CaveatDocCommentChanged => Other(diff.CaveatDocCommentChanged.Name, null,
+        Diff.DiffOneofCase.CaveatDocCommentChanged => new(SchemaDifferenceKind.CommentChanged, diff.CaveatDocCommentChanged.Name, null,
             $"changed comment on caveat '{diff.CaveatDocCommentChanged.Name}'"),
         Diff.DiffOneofCase.CaveatExprChanged => Other(diff.CaveatExprChanged.Name, null, $"changed rule of caveat '{diff.CaveatExprChanged.Name}'"),
         Diff.DiffOneofCase.CaveatParameterAdded => OfParameter("new parameter", diff.CaveatParameterAdded),

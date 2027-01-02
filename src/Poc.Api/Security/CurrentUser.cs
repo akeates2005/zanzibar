@@ -8,7 +8,7 @@ namespace Poc.Api.Security;
 /// </summary>
 public sealed class CurrentUser(IHttpContextAccessor accessor)
 {
-    public const string UserIdClaim = "extension_userId";
+    public const string UserIdClaim = Poc.Hosting.UserTokens.UserIdClaim;
 
     private Actor? _actor;
 

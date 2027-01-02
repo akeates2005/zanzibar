@@ -87,7 +87,7 @@ public sealed class StartupBehaviourTests : PocTestBase
         await CommitAsync(sp => sp.GetRequiredService<Poc.Application.Persistence.IRepository<Customer>>().Add(
             Customer.Create("Initech", "priya", DateTimeOffset.UtcNow, "initech")));
         await FlushAsync();
-        await InScopeAsync(sp => sp.GetRequiredService<Poc.Application.Access.AccessService>().GrantAsync(
+        await InScopeAsync(sp => sp.GetRequiredService<Poc.Application.Access.IAccessCommands>().GrantAsync(
             Actor.System, new Poc.Application.Access.GrantTarget(Res("customer", "acme"), "viewer", SubjectRef.User("frank")), Ct));
         Assert.True(await CanAsync("frank", "view", Res("customer", "acme")));
 
@@ -113,6 +113,17 @@ public sealed class StartupBehaviourTests : PocTestBase
         await Host.ResetAsync();
 
         Assert.True(await CanAsync("priya", "view", Res("customer", "acme")));
+    }
+
+    [Fact]
+    public async Task A_reset_leaves_the_ownership_registry_alone()
+    {
+        var owner = new Relationship(new("authz/namespace", "commerce"), "owner", new SubjectRef("authz/team", "team-0001"));
+        await Host.Get<IRelationshipStore>().WriteAsync([RelationshipUpdate.Touch(owner)], Ct);
+
+        await Host.ResetAsync();
+
+        Assert.Equal([owner], await Host.Get<IRelationshipStore>().ReadAsync(new RelationshipFilter("authz/namespace"), Ct));
     }
 
     [Fact]

@@ -43,13 +43,35 @@ public sealed class SchemaModelTests
     }
 
     [Fact]
-    public void The_shipped_schema_defines_the_seven_object_types()
+    public void Application_types_are_the_shared_ones_and_commerce_but_not_another_teams()
+    {
+        var model = SchemaModel.Parse("""
+            definition user {}
+            definition reseller {
+                relation parent: platform
+            }
+            definition commerce/invoice {
+                relation parent: customer
+            }
+            definition commerce_archive/invoice {
+                relation parent: customer
+            }
+            definition shipping/parcel {
+                relation parent: customer
+            }
+            """);
+
+        Assert.Equal(["commerce/invoice", "reseller", "user"], model.ApplicationTypes);
+    }
+
+    [Fact]
+    public void The_shipped_schema_defines_this_applications_seven_object_types()
     {
         // The platform's shared types are unprefixed; the business objects carry the `commerce/` prefix.
         var model = SchemaModel.Load();
         Assert.Equal(
             ["commerce/domain", "commerce/subscription", "commerce/wallet", "customer", "group", "platform", "user"],
-            model.Types.Keys.Order(StringComparer.Ordinal));
+            model.ApplicationTypes);
         Assert.Contains("change_quantity", model.Types["commerce/subscription"].Permissions);
     }
 }

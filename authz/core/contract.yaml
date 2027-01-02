@@ -1,0 +1,5 @@
+# The core permissions that any team's schema may reach through an arrow, such as `parent->admin` with a customer as the
+# parent. It holds only what a team uses today; adding one is the platform's promise to keep that permission's meaning.
+# `deploy-schema` refuses a team's rule that reaches any other permission of a shared type.
+permissions:
+  customer: [admin, support_view]

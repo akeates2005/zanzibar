@@ -1,22 +1,23 @@
 using System.Text.Json.Serialization;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
+using Poc.AccessManagement;
 using Poc.Api.Endpoints;
 using Poc.Api.Hosting;
 using Poc.Api.Security;
 using Poc.Application.Common;
 using Poc.Domain.Common;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
+using Poc.Hosting;
 using Poc.Infrastructure;
 using OpenApi = Microsoft.OpenApi;
-using Poc.Infrastructure.SpiceDb;
 
 // Commands, not the API: each reads the same configuration (its own options are not configuration, so they are left out) and exits.
 if (args is [BootstrapCommand.Verb, ..])
     return await BootstrapCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
 if (args is [DeploySchemaCommand.Verb, ..])
     return await DeploySchemaCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+if (args is [SyncRegistryCommand.Verb, ..])
+    return await SyncRegistryCommand.RunAsync(args[1..], WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+if (args is [SchemaConstantsCommand.Verb, ..])
+    return await SchemaConstantsCommand.RunAsync(args[1..], Console.Out, Console.Error);
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -24,48 +25,16 @@ var config = builder.Configuration;
 // ---- Configuration: every environment-specific value comes from configuration, never from code -------------------
 var pocOptions = PocConfiguration.Load(config);
 
-var authority = config["Authentication:Authority"];
-if (string.IsNullOrWhiteSpace(authority))
-    throw new InvalidOperationException("Authentication:Authority is not configured. Point it at the token issuer (the stub in development, B2C later).");
-var audience = config["Authentication:Audience"] ?? throw new InvalidOperationException("Authentication:Audience is not configured.");
-
-// ---- Authentication: the standard JWT bearer handler, so moving to B2C is a configuration change -----------------
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.Authority = authority;
-        options.Audience = audience;
-        // Where to fetch discovery and keys from, when that differs from the public authority that tokens name as their issuer
-        // (for example inside a container network, where the issuer is reached as http://issuer:5090 but browsers see localhost).
-        if (config["Authentication:MetadataAddress"] is { Length: > 0 } metadataAddress) options.MetadataAddress = metadataAddress;
-        options.RequireHttpsMetadata = config.GetValue("Authentication:RequireHttpsMetadata", true);
-        options.MapInboundClaims = false; // keep claim names exactly as issued
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            RequireSignedTokens = true,
-            RequireExpirationTime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
-            NameClaimType = "name",
-        };
-        options.Events = new JwtBearerEvents
-        {
-            OnTokenValidated = context =>
-            {
-                // The internal user id is the only identity the engine sees. A token without it is rejected, and `sub`
-                // is never a fallback (PRD: Token contents).
-                var userId = context.Principal?.FindFirst(CurrentUser.UserIdClaim)?.Value;
-                if (string.IsNullOrWhiteSpace(userId) || userId == Actor.SystemUserId || !IsWellFormedId(userId))
-                    context.Fail($"The token has no usable {CurrentUser.UserIdClaim} claim.");
-                return Task.CompletedTask;
-            },
-        };
-    });
-builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+// ---- Authentication ----------------------------------------------------------------------------------------------
+builder.AddTokens(principal =>
+{
+    // The internal user id is the only identity the engine sees. A token without it is rejected, and `sub` is never a
+    // fallback (PRD: Token contents).
+    var userId = principal.FindFirst(CurrentUser.UserIdClaim)?.Value;
+    return string.IsNullOrWhiteSpace(userId) || userId == Actor.SystemUserId || !IsWellFormedId(userId)
+        ? $"The token has no usable {CurrentUser.UserIdClaim} claim."
+        : null;
+});
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(config["Cors:WebOrigin"] ?? "http://localhost:5173")
@@ -74,6 +43,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 // ---- Application ------------------------------------------------------------------------------------------------
 builder.Services.AddPocInfrastructure(pocOptions);
+builder.Services.AddAccessManagement();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<ResourceAccess>();
@@ -82,27 +52,8 @@ builder.Services.AddScoped<ObjectViews>();
 builder.Services.AddScoped<AuthContext>();
 builder.Services.AddHostedService<StartupHostedService>();
 
-// ---- Observability: a span per SpiceDB call, joined to the request that caused it (PRD: Observability) -------------
-builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource.AddService("zanzibar-poc-api"))
-    .WithTracing(tracing =>
-    {
-        tracing.AddSource(SpiceDbTelemetry.ActivitySourceName)
-            .AddAspNetCoreInstrumentation(o => o.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.Ordinal));
-        // Export only where asked: OTLP when an endpoint is configured (the standard OTEL_EXPORTER_OTLP_ENDPOINT), console on request.
-        if (!string.IsNullOrWhiteSpace(config["OTEL_EXPORTER_OTLP_ENDPOINT"])) tracing.AddOtlpExporter();
-        if (config.GetValue("Telemetry:Console", false)) tracing.AddConsoleExporter();
-    });
-
-// Framework request logs print the full URL, and the user search puts what the person typed (possibly an email address) in
-// the query string. Keep them off whatever the configuration says: no email address is ever logged (PRD).
-builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
-
-builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = c =>
-{
-    c.ProblemDetails.Extensions["traceId"] = System.Diagnostics.Activity.Current?.Id ?? c.HttpContext.TraceIdentifier;
-});
-builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.AddTracing("zanzibar-poc-api");
+builder.AddProblems();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -179,19 +130,14 @@ builder.Services.AddOpenApi(o =>
 
 var app = builder.Build();
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// The built client, when one is present (the container image puts it in wwwroot): static files plus a fallback to index.html
-// so client-side routes survive a reload. The fallback never answers for /api, /health or the API description, which must keep
-// returning JSON problems rather than a web page.
-var webRoot = app.Environment.WebRootPath;
-var serveClient = webRoot is not null && File.Exists(Path.Combine(webRoot, "index.html"));
-if (serveClient)
-{
-    app.UseDefaultFiles();
-    app.UseStaticFiles();
-}
+// The built client, when one is present (the container image puts it in wwwroot): its files, and its page from ClientPage below.
+var indexHtml = app.Environment.WebRootPath is { } webRoot ? Path.Combine(webRoot, "index.html") : null;
+var clientPage = File.Exists(indexHtml) ? new ClientPage(await File.ReadAllTextAsync(indexHtml), config["Authentication:Authority"]) : null;
+if (clientPage is not null) app.UseStaticFiles();
 app.UseCors();
 app.UseMiddleware<ReadinessMiddleware>();
 app.UseAuthentication();
@@ -208,11 +154,7 @@ SystemEndpoints.Map(api);
 SystemEndpoints.MapHealth(app);
 app.MapOpenApi().AllowAnonymous().WithMetadata(new AccessRequirement.Anonymous("The API description contains no data."));
 
-if (serveClient)
-{
-    app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|api$|health|openapi/).*)}", "index.html").AllowAnonymous()
-        .WithMetadata(new AccessRequirement.Anonymous("The built client's entry page: static, no data."));
-}
+clientPage?.Map(app);
 
 await app.RunAsync();
 return 0;

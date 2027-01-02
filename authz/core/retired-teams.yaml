@@ -1,0 +1,3 @@
+# The ids of teams that are gone. An id here can never be given to a new team. To remove a team, delete its folder and its line
+# in root.zed, and add its id here in the same pull request; the next `sync-registry` takes its access away.
+teams: []

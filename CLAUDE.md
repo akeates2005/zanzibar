@@ -10,9 +10,19 @@
 
 A .NET 10 modular monolith with SpiceDB, a stub OIDC issuer and a React client. `PRD.md` is the specification,
 `DECISIONS.md` records every choice and deviation (the numbered D-items), and `LESSONS.md` is the retrospective. Read those files for
-detail; this file holds the rules that must hold in every session. **`NEXT-STEPS.md` is the current plan**: what to build
-next, in order, with each item's status (Decided / Proposed / Open / In progress / Done). A SessionStart hook prints git state, open deviations,
+detail; this file holds the rules that must hold in every session. **Beads (`bd ready`) decides what to build
+next**; `NEXT-STEPS.md` is background only. A SessionStart hook prints git state, open deviations,
 whether `verify.sh` has passed on the current tree, and any leftover processes or ports.
+
+## Plans and task tracking (agreed 2027-01-01; where the Beads section below differs, this wins)
+
+- **Beads (`bd`) is the only source for what comes next** (Andrew): what is open, its priority, what blocks it, who has claimed
+  it, and its status. Do not take order or status from `NEXT-STEPS.md`. It stays as background: issues cite it for evidence and
+  design detail, and it is no longer kept up to date.
+- **Labels hold the agreement.** `decided`: build it. `proposed` or `open`: it still needs Andrew's agreement first, even when
+  `bd ready` lists it, because that only means nothing blocks it. Change the label when Andrew agrees.
+- File an issue before starting new work, and for anything found on the way. Do not use TodoWrite, TaskCreate or Markdown TODO
+  lists. An OpenSpec change still holds the design and `tasks.md` for one piece of work; do not copy its lines into `bd`.
 
 ## Decision rights (scoped override of the global CLAUDE.md)
 
@@ -28,8 +38,8 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 ## Words for status
 
 - **Accepted:** the PRD's exit criterion passed as written inside `./verify.sh`.
-- **Complete except Dn:** built and green, but a criterion is unmet or unverified. Phases 5 and 6 are in this state
-  (D3, D7: Docker has never run). Never call the project or a phase "complete" while a D-item it touches is open.
+- **Complete except Dn:** built and green, but a criterion is unmet or unverified. Phases 5 and 6 were in this state
+  until CI proved Compose from a clean checkout (D3, D6, D7; 2027-01-01). Never call the project or a phase "complete" while a D-item it touches is open.
 - Every report states what was **not** verified next to what was.
 
 ## Claims
@@ -48,6 +58,12 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 - Full gate: `./verify.sh` (the only definition of passing). It takes minutes, so run it with `run_in_background`
   and wait for the notification. Never use `sleep` to wait.
 - Build: `dotnet build Poc.sln -c Release --nologo -v quiet`. Format: `dotnet format Poc.sln`.
+- Schema: edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, then `zed schema compile authz/root.zed --out
+  authz/schema.zed`, and commit both. `authz/schema.zed` is generated; `verify.sh` fails when it is out of date.
+- Constants: `src/Poc.Application/Authorization/Schema/*.g.cs` are generated from `authz/schema.zed`, and `verify.sh` fails when they are out of
+  date. After a schema change and a build: `dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed
+  --team commerce --namespace Poc.Application.Authorization.Schema --out src/Poc.Application/Authorization/Schema/Commerce.g.cs`, and the same
+  with `--shared` and `Shared.g.cs`. To remove a name that code uses, generate first and then fix the code.
 - One test class: `dotnet test tests/Poc.IntegrationTests -c Release --filter 'FullyQualifiedName~X'`. Use
   `--no-build` only chained after a successful `dotnet build ... &&` (the hook enforces this). Never pipe the build
   into `grep` before the `&&`: the `&&` then tests grep's exit, and `grep " error "` succeeds when the build fails.
@@ -58,8 +74,9 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 - SDK: no `global.json`, so the newest installed SDK builds the project. A newer SDK brings newer analyzers, which have
   broken the build on an unchanged target before (SDK 10 with net9, CA1873). The SessionStart hook warns when the SDK
   is newer than the target.
-- Web (in `web/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api`, `npx playwright test`.
-- Ports: API 5080, issuer 5090, Vite 5173, SpiceDB 50051; verify uses 50061/9091 and e2e uses 9092.
+- Web (in `web/`): `npm run typecheck`, `npm run lint`, `npm test`, `npm run gen:api`, `npx playwright test`. Against a
+  running Compose stack: `npm run e2e:compose`, which resets its data.
+- Ports: API 5080, platform service 5070, issuer 5090, Vite 5173, SpiceDB 50051; verify uses 50061/9091 and e2e uses 9092.
 
 ## Hard rules (each cost real time; LESSONS.md section 5)
 
@@ -69,7 +86,7 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
   each pattern only if it matches an expected count taken from an independent `grep -o`, and writes nothing otherwise.
   Review the full diff, then search for what the patterns missed (a wildcard `type:*` was missed the first time).
 - Never `pkill -f`/`pgrep -f` with an unanchored pattern; it matches your own shell. Kill by PID. The processes are named
-  `Poc.Api` and `Poc.DevIssuer`, not `dotnet`.
+  `Poc.Api`, `Poc.AuthzService` and `Poc.DevIssuer`, not `dotnet`.
 - `rm -rf` only on `"${VAR:?}"` or a literal project path.
 - Filter long output to failures. Silence the stdout of helper processes (SpiceDB's request log buries the real error).
   For repeated or load runs, save each run's full output to a file and grep the files: a filtered pipe loses the message.
@@ -110,3 +127,59 @@ A Markdown-only change needs only steps 4 and 5, without the `verify.sh` runs th
    cause and go through these steps again. No hook enforces this step; it is your responsibility.
 
 Push only when asked. `gh` is authenticated as the repository owner.
+
+<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6ffdf896 -->
+## Beads Issue Tracker
+
+This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
+
+### Quick Reference
+
+```bash
+bd ready              # Find available work
+bd show <id>          # View issue details
+bd update <id> --claim  # Claim work
+bd close <id>         # Complete work
+```
+
+### Rules
+
+- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
+- Run `bd prime` for detailed command reference and session close protocol
+- Use `bd remember` for durable project facts — not per-tool memory files, which fragment across accounts; keep per-operator preferences in your harness's own memory
+
+**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
+
+## Agent Context Profiles
+
+The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
+
+- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
+- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
+- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
+
+## Session Completion
+
+This protocol applies when ending a Beads implementation workflow. It is subordinate to explicit user, repository, and orchestrator instructions.
+
+1. **File issues for remaining work** - Create beads for anything that needs follow-up
+2. **Run quality gates** (if code changed) - Tests, linters, builds
+3. **Update issue status** - Close finished work, update in-progress items
+4. **Handle git/sync by active profile**:
+   ```bash
+   # Conservative/minimal/default: report status and proposed commands; wait for approval.
+   git status
+
+   # Team-maintainer opt-in only, unless current instructions forbid it:
+   git pull --rebase
+   bd dolt push
+   git push
+   git status
+   ```
+5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
+
+**Critical rules:**
+- Explicit user or orchestrator instructions override this Beads block.
+- Do not commit or push without clear authority from the active profile or the current user request.
+- If a required sync or push is blocked, stop and report the exact command and error.
+<!-- END BEADS INTEGRATION -->

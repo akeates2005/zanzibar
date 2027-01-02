@@ -26,7 +26,7 @@ public sealed class AdminBootstrap(
     AccessModelSource accessModel,
     IRepository<User> users,
     IUnitOfWork unitOfWork,
-    AccessService access)
+    IAccessCommands access)
 {
     /// <returns><c>true</c> when this finished an interrupted run, keeping the details that run stored.</returns>
     public async Task<bool> RunAsync(string id, string displayName, string email, CancellationToken ct)

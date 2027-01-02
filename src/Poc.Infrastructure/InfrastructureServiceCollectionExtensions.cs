@@ -19,8 +19,9 @@ namespace Poc.Infrastructure;
 public static class InfrastructureServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers persistence, the outbox projector, access management, reconciliation, seeding, start-up and the two
-    /// background workers. Call <see cref="IStoreStartup.RunAsync"/> once the host is up, until it returns <c>true</c>.
+    /// Registers persistence, the outbox projector, reconciliation, seeding, start-up and the background workers. Access
+    /// Management is a module of its own: the host registers it too, because the default grant, seeding and bootstrap call it.
+    /// Call <see cref="IStoreStartup.RunAsync"/> once the host is up, until it returns <c>true</c>.
     /// </summary>
     public static IServiceCollection AddPocInfrastructure(this IServiceCollection services, PocOptions options)
     {
@@ -53,8 +54,6 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ObjectReadService>();
         services.AddSingleton<AccessModelSource>();
         services.AddSingleton<ObjectHierarchy>();
-        services.AddScoped<AccessQueryService>();
-        services.AddScoped<AccessService>();
         services.AddScoped<DefaultGrantPolicy>();
 
         services.AddSingleton<ReconciliationService>();

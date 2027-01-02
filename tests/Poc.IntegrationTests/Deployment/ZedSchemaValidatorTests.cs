@@ -5,6 +5,8 @@ namespace Poc.IntegrationTests.Deployment;
 /// <summary>The real <c>zed</c> on private copies of the files. Every test also checks that the copies are gone afterwards.</summary>
 public sealed class ZedSchemaValidatorTests : IDisposable
 {
+    private const string Spend = "permission spend = spender + admin";
+
     private readonly string _files = Directory.CreateTempSubdirectory("poc-zed-files-").FullName;
     private readonly string _work = Directory.CreateTempSubdirectory("poc-zed-work-").FullName;
 
@@ -12,24 +14,21 @@ public sealed class ZedSchemaValidatorTests : IDisposable
 
     private string SchemaPath => Path.Combine(_files, "schema.zed");
 
+    private string CommercePath => Path.Combine(_files, "teams", "commerce", "commerce.zed");
+
     public void Dispose()
     {
         Directory.Delete(_files, recursive: true);
         Directory.Delete(_work, recursive: true);
     }
 
-    private void Copy(string name) => File.Copy(Path.Combine(AppContext.BaseDirectory, "authz", name), Path.Combine(_files, name));
+    private void CopyAll() => SchemaFolderFiles.CopyAllTo(_files);
 
-    private void CopyAll()
-    {
-        foreach (var name in new[] { "schema.zed", "validation.yaml", "roles.validation.yaml" }) Copy(name);
-    }
-
-    private async Task ValidateAsync(byte[]? bytes = null, ZedSchemaValidator? validator = null)
+    private async Task ValidateAsync(ZedSchemaValidator? validator = null, SchemaFolder? folder = null)
     {
         try
         {
-            await (validator ?? new ZedSchemaValidator(workRoot: _work)).ValidateAsync(SchemaPath, bytes ?? await File.ReadAllBytesAsync(SchemaPath), Ct);
+            await (validator ?? new ZedSchemaValidator(workRoot: _work)).ValidateAsync(folder ?? await SchemaFolder.ReadAsync(SchemaPath, Ct), Ct);
         }
         finally
         {
@@ -37,8 +36,11 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         }
     }
 
-    private async Task<string> RefusedAsync(byte[]? bytes = null, ZedSchemaValidator? validator = null) =>
-        (await Assert.ThrowsAsync<SchemaRefusedException>(() => ValidateAsync(bytes, validator))).Message;
+    private async Task<string> RefusedAsync(ZedSchemaValidator? validator = null, SchemaFolder? folder = null) =>
+        (await Assert.ThrowsAsync<SchemaRefusedException>(() => ValidateAsync(validator, folder))).Message;
+
+    private async Task WidenSpendAsync() =>
+        await File.WriteAllTextAsync(CommercePath, (await File.ReadAllTextAsync(CommercePath)).Replace(Spend, Spend + " + viewer", StringComparison.Ordinal));
 
     [Fact]
     public async Task The_schema_and_validation_files_that_ship_pass()
@@ -51,20 +53,47 @@ public sealed class ZedSchemaValidatorTests : IDisposable
     public async Task A_schema_that_lets_wallet_viewers_spend_fails_and_the_failure_is_shown()
     {
         CopyAll();
-        var widened = (await File.ReadAllTextAsync(SchemaPath)).Replace("spend = spender + admin", "spend = spender + admin + viewer", StringComparison.Ordinal);
+        await WidenSpendAsync();
+        await SchemaFolderFiles.CompileAsync(_files);
+        var widened = await SchemaFolder.ReadAsync(SchemaPath, Ct);
+        CopyAll(); // what was read is what is tested, not the files on disk, which pass again
 
-        // The bytes given are what is tested, not the file on disk, which still passes.
-        var message = await RefusedAsync(System.Text.Encoding.UTF8.GetBytes(widened));
+        var message = await RefusedAsync(folder: widened);
 
-        Assert.Contains("'roles.validation.yaml' failed validation", message, StringComparison.Ordinal);
+        Assert.Contains("'teams/commerce/validation.yaml' failed validation", message, StringComparison.Ordinal);
         Assert.Contains("commerce/wallet:probe#spend@user:wallet-viewer", message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_schema_with_no_validation_file_is_refused()
+    public async Task A_schema_that_its_source_files_do_not_compile_to_is_refused()
     {
-        Copy("schema.zed");
-        Assert.Contains("no validation file", await RefusedAsync(), StringComparison.Ordinal);
+        CopyAll();
+        await WidenSpendAsync();
+        Assert.Contains("'schema.zed' is not what 'root.zed' compiles to", await RefusedAsync(), StringComparison.Ordinal);
+
+        CopyAll();
+        await File.AppendAllTextAsync(SchemaPath, "\ndefinition commerce/extra {}\n");
+        Assert.Contains("'schema.zed' is not what 'root.zed' compiles to", await RefusedAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Source_files_that_do_not_compile_are_refused()
+    {
+        CopyAll();
+        await File.AppendAllTextAsync(CommercePath, "definition commerce/broken {\n    relation parent\n}\n");
+        Assert.Contains("'root.zed' failed validation", await RefusedAsync(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("root.zed")]
+    [InlineData("core/contract.yaml")]
+    [InlineData("core/validation.yaml")]
+    [InlineData("core/retired-teams.yaml")]
+    public async Task A_schema_without_the_rest_of_its_folder_is_refused(string missing)
+    {
+        CopyAll();
+        File.Delete(Path.Combine(_files, missing));
+        Assert.Contains($"There is no '{missing}'", await RefusedAsync(), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -78,21 +107,35 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         Assert.Contains("'team.validation.yaml' does not test 'schema.zed'", await RefusedAsync(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("schemaFile: schema.zed\n")]          // the team folder's own file, if there were one
+    [InlineData("schemaFile: ../../../schema.zed\n")] // one folder too high
+    [InlineData("schemaFile: ../../root.zed\n")]      // the sources, not the bytes being deployed
+    public async Task A_team_folders_validation_file_must_point_at_the_schema_being_deployed(string content)
+    {
+        CopyAll();
+        Directory.CreateDirectory(Path.Combine(_files, "teams", "shipping"));
+        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "shipping", "validation.yaml"), content);
+
+        var message = await RefusedAsync();
+
+        Assert.Contains("'teams/shipping/validation.yaml' does not test 'schema.zed'", message, StringComparison.Ordinal);
+        Assert.Contains("'schemaFile: ../../schema.zed'", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_warning_is_a_failure()
     {
-        Copy("schema.zed");
-        await File.WriteAllTextAsync(Path.Combine(_files, "validation.yaml"), "schemaFile: schema.zed\nrelationships: \"\"\n");
         // zed warns about a permission named after its own type.
-        var warned = "definition user {}\n\ndefinition wallet {\n    relation viewer: user\n    permission view_wallet = viewer\n}\n"u8.ToArray();
-        Assert.Contains("failed validation", await RefusedAsync(warned), StringComparison.Ordinal);
+        await SchemaFolderFiles.WriteAsync(_files, "definition user {}\n\ndefinition wallet {\n    relation viewer: user\n    permission view_wallet = viewer\n}\n");
+        Assert.Contains("'schema.zed' failed validation", await RefusedAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_missing_tool_is_named()
     {
         CopyAll();
-        Assert.Contains("'no-such-zed' could not be started", await RefusedAsync(validator: new("no-such-zed", workRoot: _work)), StringComparison.Ordinal);
+        Assert.Contains("'no-such-zed' could not be started", await RefusedAsync(new("no-such-zed", workRoot: _work)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -104,6 +147,6 @@ public sealed class ZedSchemaValidatorTests : IDisposable
         await File.WriteAllTextAsync(hangs, "#!/bin/sh\nexec sleep 60\n");
         File.SetUnixFileMode(hangs, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        Assert.Contains("did not finish", await RefusedAsync(validator: new(hangs, TimeSpan.FromMilliseconds(300), _work)), StringComparison.Ordinal);
+        Assert.Contains("did not finish", await RefusedAsync(new(hangs, TimeSpan.FromMilliseconds(300), _work)), StringComparison.Ordinal);
     }
 }

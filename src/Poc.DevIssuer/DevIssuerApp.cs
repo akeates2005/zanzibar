@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -36,6 +38,11 @@ public static class DevIssuerApp
 
         if (string.IsNullOrEmpty(builder.Configuration["urls"])) builder.WebHost.UseUrls(DefaultUrl);
 
+        // Programs that may sign in as themselves, each with its secret: Issuer:Clients:<client id>=<secret>. None by default.
+        var clients = builder.Configuration.GetSection("Issuer:Clients").GetChildren()
+            .Where(c => !string.IsNullOrEmpty(c.Value)).ToDictionary(c => c.Key, c => c.Value!, StringComparer.Ordinal);
+        var serviceAudience = builder.Configuration["Issuer:ServiceAudience"] ?? "poc-authz";
+
         var factory = new TokenFactory(issuer.TrimEnd('/'), audience, lifetime);
         tokens = factory;
         builder.Services.AddSingleton(factory);
@@ -49,6 +56,7 @@ public static class DevIssuerApp
             issuer = factory.Issuer,
             // The keys are fetched from wherever this document was fetched: a caller reaches the issuer by its container or host
             // name, which need not be the public name that tokens carry as their issuer.
+            token_endpoint = $"{request.Scheme}://{request.Host}/connect/token",
             jwks_uri = $"{request.Scheme}://{request.Host}/.well-known/jwks.json",
             id_token_signing_alg_values_supported = SigningAlgorithms,
             subject_types_supported = SubjectTypes,
@@ -73,6 +81,22 @@ public static class DevIssuerApp
                 : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: $"No seeded user '{request.UserId}'.");
         });
 
+        // The OAuth 2.0 client credentials grant (RFC 6749, section 4.4), with the client named in the form.
+        app.MapPost("/connect/token", async (HttpRequest request) =>
+        {
+            if (!request.HasFormContentType) return Results.Json(new { error = "invalid_request" }, statusCode: StatusCodes.Status400BadRequest);
+            var form = await request.ReadFormAsync();
+            if (form["grant_type"] != "client_credentials") return Results.Json(new { error = "unsupported_grant_type" }, statusCode: StatusCodes.Status400BadRequest);
+            var client = form["client_id"].ToString();
+            if (!clients.TryGetValue(client, out var secret) || !SameSecret(secret, form["client_secret"].ToString()))
+                return Results.Json(new { error = "invalid_client" }, statusCode: StatusCodes.Status401Unauthorized);
+            var (token, _) = factory.IssueForClient(client, serviceAudience);
+            return Results.Json(new { access_token = token, token_type = "Bearer", expires_in = (int)factory.Lifetime.TotalSeconds });
+        });
+
         return app;
     }
+
+    private static bool SameSecret(string expected, string given) =>
+        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
 }

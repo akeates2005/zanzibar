@@ -1,6 +1,9 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Poc.Api.Hosting;
 using Poc.Api.Security;
 
 namespace Poc.IntegrationTests.Api;
@@ -8,13 +11,15 @@ namespace Poc.IntegrationTests.Api;
 /// <summary>The API serving the built client (the container image puts it in wwwroot), without ever shadowing the API.</summary>
 public sealed class StaticClientTests : ApiTestBase
 {
+    private const string Page = $"<!doctype html><meta property=\"csp-nonce\" nonce=\"{ClientPage.NoncePlaceholder}\"><title>client</title><div id=\"root\"></div>";
+
     private string _webRoot = "";
 
     public override async Task InitializeAsync()
     {
         _webRoot = Path.Combine(Path.GetTempPath(), $"poc-webroot-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(_webRoot, "assets"));
-        await File.WriteAllTextAsync(Path.Combine(_webRoot, "index.html"), "<!doctype html><title>client</title><div id=\"root\"></div>");
+        await File.WriteAllTextAsync(Path.Combine(_webRoot, "index.html"), Page);
         await File.WriteAllTextAsync(Path.Combine(_webRoot, "assets", "app.js"), "console.log('client')");
         Host = await ApiHost.StartAsync(webRoot: _webRoot);
     }
@@ -100,6 +105,88 @@ public sealed class StaticClientTests : ApiTestBase
 
         Assert.All(routes, e => Assert.NotNull(e.Metadata.GetMetadata<AccessRequirement>()));
         var anonymous = routes.Where(e => e.Metadata.GetMetadata<AccessRequirement>() is AccessRequirement.Anonymous).Select(e => e.RoutePattern.RawText).ToList();
-        Assert.Equal(3, anonymous.Count); // health, the API description, and the client's entry page
+        Assert.Equal(
+            ["/", "/health", "/index.html", "/openapi/{documentName}.json", "{*path:nonfile:regex(^(?!api/|api$|health|openapi/).*)}"],
+            anonymous.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/index.html")]
+    [InlineData("/resources/customer/acme")]
+    public async Task The_page_names_a_nonce_in_its_policy_that_is_new_on_every_load(string path)
+    {
+        using var client = Anonymous();
+
+        var first = await NonceAsync(client, path);
+        var second = await NonceAsync(client, path);
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public async Task The_page_runs_only_its_own_scripts_calls_only_the_issuer_besides_and_cannot_be_framed()
+    {
+        using var client = Anonymous();
+        using var response = await client.GetAsync("/");
+        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy")).Split("; ");
+
+        Assert.Contains("default-src 'none'", policy);
+        Assert.Contains("script-src 'self'", policy);
+        Assert.Contains($"connect-src 'self' {new Uri(Host.Services.GetRequiredService<IConfiguration>()["Authentication:Authority"]!).GetLeftPart(UriPartial.Authority)}", policy);
+        Assert.Contains("frame-ancestors 'none'", policy);
+        Assert.Contains("base-uri 'none'", policy);
+        Assert.Contains("form-action 'none'", policy);
+        Assert.DoesNotContain(policy, p => p.Contains("unsafe", StringComparison.Ordinal));
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/assets/app.js")]
+    [InlineData("/health")]
+    [InlineData("/api/me")] // refused: no token
+    public async Task Every_response_carries_the_basic_headers(string path)
+    {
+        using var client = Anonymous();
+        using var response = await client.GetAsync(path);
+
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Contains("frame-ancestors 'none'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_answer_from_the_exception_handler_which_clears_headers_still_carries_them()
+    {
+        var priya = await AsAsync("priya");
+        using var notJson = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
+        using var response = await priya.PostAsync("/api/customers", notJson);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+    }
+
+    [Fact]
+    public void A_client_built_without_the_placeholder_is_refused_at_start_up()
+    {
+        var failure = Assert.Throws<InvalidOperationException>(() => new ClientPage("<!doctype html>", "https://issuer.example"));
+
+        Assert.Contains(ClientPage.NoncePlaceholder, failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The nonce in the page's policy, checked to be the one in its HTML.</summary>
+    private static async Task<string> NonceAsync(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(path);
+        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        var nonce = Regex.Match(policy, "style-src 'self' 'nonce-([^']+)'").Groups[1].Value;
+
+        Assert.Equal(16, Convert.FromBase64String(nonce).Length);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains($"nonce=\"{nonce}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(ClientPage.NoncePlaceholder, html, StringComparison.Ordinal);
+        return nonce;
     }
 }
