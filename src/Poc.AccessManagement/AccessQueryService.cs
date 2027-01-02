@@ -26,7 +26,7 @@ internal sealed class AccessQueryService(
     private const string AdminEffect = "admin";
     private const string ViewEffect = "view";
 
-    /// <summary>Direct grants on the object, plus each ancestor's administrators and the platform's support subjects.</summary>
+    /// <summary>Direct grants on the object, plus each ancestor's administrators and the platform's support subjects, nearest ancestor first.</summary>
     public async Task<GrantsView> GrantsAsync(ResourceRef resource, CancellationToken ct)
     {
         var model = accessModel.Current;
@@ -36,13 +36,13 @@ internal sealed class AccessQueryService(
             if (model.IsGrantable(resource.Type, tuple.Relation)) direct.Add(tuple);
         }
 
-        var inheritedSources = new List<(ObjectSummary Source, Relationship Tuple, string Effect)>();
-        foreach (var ancestor in await NamedAncestorsAsync(resource, ct).ConfigureAwait(false))
+        var inheritedSources = new List<(int Distance, ObjectSummary Source, Relationship Tuple, string Effect)>();
+        foreach (var (distance, ancestor) in (await NamedAncestorsAsync(resource, ct).ConfigureAwait(false)).Reverse().Index())
         {
             foreach (var (relation, effect) in InheritedRelations(model, ancestor.Type))
             {
                 foreach (var tuple in await tuples.ReadAsync(new RelationshipFilter(ancestor.Type, ancestor.Id, relation), ct).ConfigureAwait(false))
-                    inheritedSources.Add((ancestor, tuple, effect));
+                    inheritedSources.Add((distance, ancestor, tuple, effect));
             }
         }
 
@@ -67,8 +67,8 @@ internal sealed class AccessQueryService(
             .OrderBy(g => g.Relation, StringComparer.Ordinal).ThenBy(g => g.Subject.DisplayName, StringComparer.Ordinal).ToList();
 
         var inheritedViews = inheritedSources
-            .Select(i => new InheritedGrantView(i.Tuple.Relation, i.Effect, subjects[i.Tuple.Subject], i.Source.Type, i.Source.Id, i.Source.Name))
-            .OrderBy(g => g.SourceType, StringComparer.Ordinal).ThenBy(g => g.Relation, StringComparer.Ordinal).ThenBy(g => g.Subject.DisplayName, StringComparer.Ordinal).ToList();
+            .OrderBy(i => i.Distance).ThenBy(i => i.Tuple.Relation, StringComparer.Ordinal).ThenBy(i => subjects[i.Tuple.Subject].DisplayName, StringComparer.Ordinal)
+            .Select(i => new InheritedGrantView(i.Tuple.Relation, i.Effect, subjects[i.Tuple.Subject], i.Source.Type, i.Source.Id, i.Source.Name)).ToList();
 
         return new GrantsView(directViews, inheritedViews, model.GrantableRelations(resource.Type));
     }

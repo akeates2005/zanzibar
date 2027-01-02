@@ -266,7 +266,8 @@ and `group`, and each app team owning its own resource types (see the 2026-11-15
 - **Visible side effect: inherited grants are listed in a different order.** The API sorts them by source type name
   (`AccessQueryService.GrantsAsync`), so `commerce/domain` now comes before `customer`, and the Access tab shows a
   domain's administrators above the customer's. The order was always alphabetical by type, never by hierarchy; sorting
-  nearest-ancestor-first would be the better order and is left as a separate change.
+  nearest-ancestor-first would be the better order and is left as a separate change. **Changed 2027-01-02 (`zanzibar-tbs`):** the API now
+  lists the nearest ancestor first, then by role and name, for every team's types. 3 deliberate breaks each failed a test.
 
 **A third harness race, found by the full gate during this change (unrelated to it)**
 - One `verify.sh` run failed a test because its engine could not bind its port (`bind: address already in use`).
