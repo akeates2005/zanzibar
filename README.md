@@ -276,7 +276,9 @@ authz/            schema.zed, compiled from root.zed, which imports the two part
 src/Poc.Domain    aggregates and events, references nothing
 src/Poc.Application   use cases, ports, permission constants
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery
-src/Poc.Api       endpoints, authentication, the enforcement filter
+src/Poc.Hosting   tokens, error answers and tracing, shared by the two below
+src/Poc.Api       endpoints, the enforcement filter, the deploy and registry commands
+src/Poc.AuthzService  the platform service that other teams' programs call (port 5070)
 src/Poc.DevIssuer the stub token issuer
 web/              the React client, its generated API types, and the Playwright journeys
 tests/            unit + architecture tests, and integration tests against a real SpiceDB

@@ -47,15 +47,27 @@ public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : 
         }
     }
 
-    public async Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct)
+    /// <summary>When set, runs once just before the next write reaches the engine: what somebody else did in between.</summary>
+    public Func<Task>? BeforeNextWrite { get; set; }
+
+    public Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct) => WriteAsync(updates, [], ct);
+
+    public async Task<string> WriteAsync(
+        IReadOnlyCollection<RelationshipUpdate> updates, IReadOnlyCollection<RelationshipPrecondition> preconditions, CancellationToken ct)
     {
         WriteCalls++;
+        if (BeforeNextWrite is { } before)
+        {
+            BeforeNextWrite = null;
+            await before();
+        }
+
         ThrowIfDown("WriteRelationships");
         ThrowIfWritesDown("WriteRelationships");
         MaybeFlap("WriteRelationships");
         if (PoisonWrite?.Invoke(updates) == true)
             throw new AuthorizationUnavailableException("WriteRelationships", "InvalidArgument: injected poison", isTransient: false);
-        var token = await inner.WriteAsync(updates, ct);
+        var token = await inner.WriteAsync(updates, preconditions, ct);
         if (LoseResponseAfterWrite)
             throw new AuthorizationUnavailableException("WriteRelationships", "DeadlineExceeded: injected lost response (the write did land)", isTransient: true);
         return token;

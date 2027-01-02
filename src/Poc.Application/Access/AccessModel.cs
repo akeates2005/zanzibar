@@ -78,6 +78,16 @@ public sealed class AccessModel
     public bool HasRelation(string type, string relation) =>
         _definitions.TryGetValue(type, out var definition) && definition.Relations.Any(r => r.Name == relation);
 
+    /// <summary>Whether the relation accepts this subject with no condition attached.</summary>
+    public bool Accepts(string type, string relation, SubjectRef subject) =>
+        _definitions.TryGetValue(type, out var definition)
+        && definition.Relations.Where(r => r.Name == relation).SelectMany(r => r.AllowedSubjects)
+            .Any(s => s is { IsWildcard: false, Caveat: null } && s.Type == subject.Type && s.Relation == subject.Relation);
+
+    /// <summary>Every definition whose objects may have an object of <paramref name="type"/> as their parent.</summary>
+    public IReadOnlyList<string> TypesWithParent(string type) =>
+        [.. TypesWithRelations.Where(t => _definitions[t].Relations.Any(r => r.Name == ParentRelation && r.AllowedSubjects.Any(s => s.Type == type)))];
+
     private static bool IsResourceDefinition(ReflectedDefinition definition) =>
         definition.Name == PlatformSchema.Type
         || (definition.Relations.Any(r => r.Name == ParentRelation)
@@ -97,16 +107,27 @@ public sealed class AccessModel
 /// The current <see cref="AccessModel"/>. Start-up loads it from the engine right after writing the schema, before the API
 /// reports ready; until then it is <see cref="AccessModel.Empty"/>.
 /// </summary>
-public sealed class AccessModelSource(ISchemaStore schema)
+public sealed class AccessModelSource(ISchemaStore schema, TimeProvider? time = null)
 {
-    private AccessModel _current = AccessModel.Empty;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private Loaded? _loaded;
 
-    public AccessModel Current => Volatile.Read(ref _current);
+    public AccessModel Current => Volatile.Read(ref _loaded)?.Model ?? AccessModel.Empty;
 
     public async Task<AccessModel> LoadAsync(CancellationToken ct)
     {
+        // The age counts from before the read, so the model is never older than it says.
+        var at = _time.GetTimestamp();
         var model = AccessModel.FromSchema(await schema.ReflectAsync(ct).ConfigureAwait(false));
-        Volatile.Write(ref _current, model);
+        Volatile.Write(ref _loaded, new Loaded(model, at));
         return model;
     }
+
+    /// <summary>The current model, read again first if it is older than <paramref name="maxAge"/>, so that a deployed schema is noticed.</summary>
+    public async Task<AccessModel> LoadAsync(TimeSpan maxAge, CancellationToken ct) =>
+        Volatile.Read(ref _loaded) is { } loaded && _time.GetElapsedTime(loaded.At) < maxAge
+            ? loaded.Model
+            : await LoadAsync(ct).ConfigureAwait(false);
+
+    private sealed record Loaded(AccessModel Model, long At);
 }

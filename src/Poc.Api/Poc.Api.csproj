@@ -3,15 +3,8 @@
     <ProjectReference Include="..\Poc.Domain\Poc.Domain.csproj" />
     <ProjectReference Include="..\Poc.Application\Poc.Application.csproj" />
     <ProjectReference Include="..\Poc.Infrastructure\Poc.Infrastructure.csproj" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <ProjectReference Include="..\Poc.Hosting\Poc.Hosting.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
-    <!-- Not used directly: lifts the vulnerable 10.0.2 that IdentityModel asks for (GHSA-jhxf-6qff-p2jg). -->
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.2" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
-    <PackageReference Include="OpenTelemetry.Exporter.Console" Version="1.20.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- The schema ships with the API, so start-up can write exactly what was validated. -->

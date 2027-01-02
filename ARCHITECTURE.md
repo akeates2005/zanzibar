@@ -388,6 +388,19 @@ permissions and asks for approval.
 SpiceDB as `authz/*` tuples (`authz/core/registry.zed`), and deletes what the files no longer say. Run it after `deploy-schema`. A
 team that goes leaves its id in `authz/core/retired-teams.yaml`, so that nobody gets its access later.
 
+**How a team's program uses it.** It signs in to the issuer as itself and calls `src/Poc.AuthzService` (every route is a `POST` under
+`/v1`):
+
+| Route | For | Limited to |
+|---|---|---|
+| `check`, `lookup-resources`, `lookup-subjects` | Permissions, never relations | Own types, shared types, and exported permissions the team lists under `uses` |
+| `relationships/read` | Raw tuples | Own types |
+| `relationships/write`, `relationships/delete` | One `parent` or reference tuple | Own types, under the same-customer rules. Never a role |
+| `objects/delete` | Everything an object holds | Own types, with nothing under the object |
+
+The rules are in `src/Poc.Application/Registry/`. A refusal is 403 for scope, 422 with a code for a rule, 409 when something changed
+in between, and 503 when the engine cannot answer.
+
 ### 3.5 What is not yet safe for several teams
 
 These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS.md`.
@@ -396,8 +409,8 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 |---|---|---|
 | **The app writes the whole schema at start-up in demo mode** (`StartupSequence.cs:46`) | A schema write replaces the whole schema. On a shared engine one team's deploy would delete other teams' definitions; the engine refuses only where data exists (observed 2026-11-15 and 2026-11-17). The proposed fix is a pipeline that compiles each team's file, runs `zed validate` on each, then makes one serialised write | **App side done 2026-12-30:** preserve mode never writes the schema, and `deploy-schema` deploys one team's schema and names any type it would remove. **Rules between teams built 2027-01-01** (`zanzibar-n1k.3`). No pipeline runs it yet, because there is no shared engine to deploy to |
 | **Start-up deletes every tuple of every type in demo mode** (`StartupSequence.cs:53-54`) | This would wipe every team's data (not the `authz/*` registry, which it leaves alone) | **Done 2026-12-30** for preserve mode (step 2.1). Demo mode still does it, and is the default |
-| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Rules built 2027-01-01 (`StructuralRules.cs`), not enforced, because the write gateway is not built:** it refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
-| **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | **Registry built 2027-01-01** (`zanzibar-n1k.4`); the service is not (`zanzibar-n1k.9`) |
+| **References across teams can cross customers** | Observed 2026-11-17: a `shipping/parcel` under customer C2, paid from a `billing/wallet` under C1, was viewable by C1's administrator through `payer->spend`. SpiceDB does not prevent this | **Done 2027-01-02:** the platform service enforces the rules (`StructuralRules.cs`) on every write. It refuses a reference across teams unless both objects have the same root customer, and refuses any move that changes an object's root customer (step 5) |
+| **Every preshared key can read and write anything** | Open-source SpiceDB keys are not scoped (docs checked 2026-11-15). **Decided 2026-11-29:** teams hold no key. A central platform service runs their checks and lookups, scoped to their own namespace and the types they declare, and takes their structural writes after an ownership check against a registry synced from Git | **Built:** the registry (`zanzibar-n1k.4`) and the service (`zanzibar-n1k.9`, `src/Poc.AuthzService`) |
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
 | **In-memory stores** | The app database is SQLite: in memory in demo mode, one file in preserve mode (`src/Poc.Infrastructure/Persistence/PocDatabase.cs`). SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
 | **The resource tree lists only this app's types** | Another team's objects can be reached by link or by the `/access?type=&id=` page, but not by browsing (PRD rule 5 intersects with this app's tables) | By design for now |

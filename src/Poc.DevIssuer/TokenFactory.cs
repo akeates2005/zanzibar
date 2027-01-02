@@ -13,6 +13,9 @@ public sealed class TokenFactory : IDisposable
 {
     public const string UserIdClaim = "extension_userId";
 
+    /// <summary>The name that RFC 9068 gives the claim.</summary>
+    public const string ClientIdClaim = "client_id";
+
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly Dictionary<string, string> _subjects = SeedUsers.All.ToDictionary(u => u.Id, _ => Guid.NewGuid().ToString());
 
@@ -47,6 +50,10 @@ public sealed class TokenFactory : IDisposable
         };
         return Issue(claims, Lifetime);
     }
+
+    /// <summary>A token for a program that signed in as itself. It names no person.</summary>
+    public (string Token, DateTimeOffset ExpiresAt) IssueForClient(string clientId, string audience) =>
+        Issue(new Dictionary<string, object> { ["sub"] = clientId, [ClientIdClaim] = clientId }, Lifetime, audience);
 
     /// <summary>
     /// Mints an arbitrary token signed by this issuer's key, for tests that need tokens a real user could never get

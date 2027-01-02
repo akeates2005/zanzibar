@@ -96,7 +96,8 @@ public sealed class LayeringTests
     /// <summary>
     /// PRD rule 6: Commerce code never writes tuples. Only these types may touch the relationship store: the projector
     /// and Access Management (the two writers), reconciliation repair and the start-up reset (both named in the PRD), and
-    /// the adapter that implements it; and the registry sync, which writes only the registry's own types. Anything new must be added here deliberately.
+    /// the adapter that implements it; the registry sync, which writes only the registry's own types; and the platform
+    /// service's writes for other teams' programs, which this application does not register. Anything new must be added here deliberately.
     /// </summary>
     [Fact]
     public void Only_the_named_components_may_depend_on_the_relationship_store()
@@ -109,6 +110,7 @@ public sealed class LayeringTests
             "Poc.Application.Reconciliation.ReconciliationService",
             "Poc.Infrastructure.Startup.StartupSequence",
             "Poc.Infrastructure.Deployment.RegistrySync",
+            "Poc.Application.Registry.TeamWrites",
             // Composition root: these only register the interface in the container; they never call it.
             "Poc.Infrastructure.SpiceDb.ServiceCollectionExtensions",
             "Poc.Infrastructure.InfrastructureServiceCollectionExtensions",

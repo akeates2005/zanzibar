@@ -11,6 +11,7 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton(new SpiceDbConnection(options));
         services.AddSingleton<IAuthorizer, SpiceDbAuthorizer>();
+        services.AddSingleton<IAuthorizerAtRevision, SpiceDbAuthorizer>();
         services.AddSingleton<IRelationshipStore, SpiceDbRelationshipStore>();
         services.AddSingleton<ISchemaStore, SpiceDbSchemaStore>();
         services.AddSingleton<ISchemaWriter, SpiceDbSchemaStore>();

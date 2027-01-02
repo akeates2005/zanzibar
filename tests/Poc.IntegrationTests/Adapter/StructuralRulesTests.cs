@@ -9,7 +9,7 @@ namespace Poc.IntegrationTests.Adapter;
 /// <summary>A private engine holding three teams' types, which the shared engine's schema does not have.</summary>
 public sealed class SeveralTeamsFixture : IAsyncLifetime
 {
-    private const string SchemaText = """
+    internal const string SchemaText = """
         definition user {}
 
         definition platform {
@@ -128,8 +128,8 @@ public sealed class StructuralRulesTests(SeveralTeamsFixture teams) : IClassFixt
     private Task<string> DeleteAsync(ResourceRef from, string relation, ResourceRef to) =>
         teams.Tuples.WriteAsync([RelationshipUpdate.Delete(Tuple(from, relation, to))], Ct);
 
-    private Task AllowedAsync(ResourceRef from, string relation, ResourceRef to) =>
-        teams.Rules.RequireWritableAsync(Tuple(from, relation, to), Ct);
+    private Task<StructuralPlan> AllowedAsync(ResourceRef from, string relation, ResourceRef to) =>
+        teams.Rules.PlanAsync(Tuple(from, relation, to), Ct);
 
     private async Task RefusedAsync(string code, ResourceRef from, string relation, ResourceRef to) =>
         Assert.Equal(code, (await Assert.ThrowsAsync<RuleViolationException>(() => AllowedAsync(from, relation, to))).Code);

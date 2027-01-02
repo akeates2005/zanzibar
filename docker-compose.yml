@@ -35,6 +35,26 @@ services:
       - "127.0.0.1:5090:5090"
     restart: unless-stopped
 
+  # The platform's authorisation service, for other teams' programs. It serves nobody until `sync-registry` has run.
+  authz:
+    build:
+      context: .
+      dockerfile: src/Poc.AuthzService/Dockerfile
+    depends_on:
+      - spicedb
+      - issuer
+    environment:
+      Poc__SpiceDb__Endpoint: http://spicedb:50051
+      Poc__SpiceDb__AllowInsecureTransport: "true" # plain HTTP, inside this private network only
+      Poc__SpiceDb__PresharedKey: ${SPICEDB_PRESHARED_KEY:-zanzibar-dev-only-key}
+      Authentication__Authority: http://localhost:5090
+      Authentication__MetadataAddress: http://issuer:5090/.well-known/openid-configuration
+      Authentication__RequireHttpsMetadata: "false"
+      Authentication__Audience: poc-authz
+    ports:
+      - "127.0.0.1:5070:5070"
+    restart: unless-stopped
+
   api:
     build:
       context: .

@@ -12,6 +12,13 @@ public sealed record ExplanationStep(
 /// <summary>The answer and, where the pinned SpiceDB version returns one, the trace behind it.</summary>
 public sealed record CheckExplanation(bool Allowed, ExplanationStep? Trace);
 
+/// <summary>Answers that may be older than now, but never older than a given write.</summary>
+public interface IAuthorizerAtRevision
+{
+    /// <summary>An authoriser whose every answer includes the write that returned <paramref name="zedToken"/>.</summary>
+    IAuthorizer AtLeastAsFreshAs(string zedToken);
+}
+
 /// <summary>
 /// Asks the engine questions. Application code checks permissions only, never relations.
 /// Every method is fully consistent and throws <see cref="AuthorizationUnavailableException"/> on any engine failure.

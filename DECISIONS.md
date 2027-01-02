@@ -1012,3 +1012,37 @@ permissions affected; one write of the whole schema.
 - **Shown able to fail:** 13 deliberate breaks each failed a test.
 
 **Not built:** nothing reads the registry until the platform service (`zanzibar-n1k.9`), and no pipeline runs the command.
+
+## Platform service for checks, lookups and structural writes (2027-01-02; zanzibar-n1k.9)
+
+`src/Poc.AuthzService` is a second deployable, port 5070, and the only way another team's program reaches the engine. The PRD has one
+deployable; Andrew chose a central service on 2027-01-01. It keeps nothing of its own, so copies can run side by side. The rules are
+in `src/Poc.Application/Registry` (`ClientScope`, `TeamReads`, `TeamWrites`).
+
+- **Callers.** A program signs in to the issuer as itself and sends a token for the audience `poc-authz`, with its id in `client_id`
+  (the name in [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068#section-2.2); `Authentication:ClientIdClaim` changes it). A token that
+  carries a user id is refused: it names a program too, but the rights in it are the person's. The stub issuer gained the OAuth client
+  credentials grant, with no clients configured.
+- **Questions.** Own types, shared types, and permissions another team exports to the caller's team. Raw tuples: own types only. The
+  subject of a question must be a shared type or the caller's own. Out of scope is one answer (403 `out_of_scope`), whether or not the
+  type exists.
+- **Permissions are remembered for 5 seconds, refusals are not.** A refusal can name anything, so storing those would let a caller
+  fill the memory.
+- **Answers are fully consistent,** or at least as fresh as the ZedToken a caller sends.
+- **Writes carry what they were allowed on as preconditions:** the client's and the owner's registry tuples, the parents of both
+  objects, and the absence of a new id or of children. If any changed first, the engine refuses and the caller gets 409
+  `changed_meanwhile`. This closes the gap between check and write that the same-customer rules listed as a limit.
+- **One tuple per write.** Each is checked against what is stored, so two in one request could each be right and wrong together.
+- **A move replaces the old parent in the same write.** A parent cannot be removed on its own; deleting the object removes everything
+  it holds, and is refused while it has children.
+- **The service reads the schema again** before every write, and at most 5 seconds late for questions.
+- **Shared web code** (tokens, errors, tracing) moved to `src/Poc.Hosting`, so both deployables treat a token and an error alike.
+
+**Measured once, in the cloud container** (4 cores, memory datastore, seven tuples, everything on one machine): with 8 callers at once,
+about 3,200 checks a second, 95% under 4.4 ms. The target is 20 ms. This says nothing about a network, Postgres or real data.
+
+**Shown able to fail:** 26 deliberate breaks each failed a test.
+
+**Not verified:** several copies at once, a real issuer, Postgres, and the 99.95% target. **Not built:** rate limits, paging of long
+lists, and a pipeline that runs `deploy-schema` and `sync-registry`. In Compose the service starts but serves nobody until somebody
+runs `sync-registry`.

@@ -22,7 +22,7 @@ def check(condition: bool, message: str) -> None:
         errors.append(message)
 
 
-check(set(services) == {"spicedb", "issuer", "api"}, f"unexpected services: {sorted(services)} (the API serves the client, so there is no web service)")
+check(set(services) == {"spicedb", "issuer", "authz", "api"}, f"unexpected services: {sorted(services)} (the API serves the client, so there is no web service)")
 
 for name, service in services.items():
     for port in service.get("ports", []):
@@ -41,14 +41,16 @@ for line in text.splitlines():
     if re.search(r"(?i)(key|secret|password|token)\s*:", line) and not line.lstrip().startswith("#"):
         check("${SPICEDB_PRESHARED_KEY:-zanzibar-dev-only-key}" in line, f"credential-looking value is not the overridable development default: {line.strip()}")
 
-api_env = services["api"]["environment"]
-check(api_env["Poc__SpiceDb__Endpoint"].startswith("http://spicedb:"), "api must reach spicedb by its service name")
-check("Authentication__MetadataAddress" in api_env and "issuer:" in api_env["Authentication__MetadataAddress"], "api must fetch keys from the issuer's service name")
-check(api_env["Authentication__Authority"] == services["issuer"]["environment"]["Issuer__Issuer"], "the api's authority must equal the name tokens carry as their issuer")
+for name in ("api", "authz"):
+    env = services[name]["environment"]
+    check(env["Poc__SpiceDb__Endpoint"].startswith("http://spicedb:"), f"{name} must reach spicedb by its service name")
+    check("issuer:" in env.get("Authentication__MetadataAddress", ""), f"{name} must fetch keys from the issuer's service name")
+    check(env["Authentication__Authority"] == services["issuer"]["environment"]["Issuer__Issuer"], f"{name}'s authority must equal the name tokens carry as their issuer")
+    check(env.get("ASPNETCORE_ENVIRONMENT") != "Development", f"the {name} image should not run in Development")
+check(services["authz"]["environment"]["Authentication__Audience"] != services["api"]["environment"]["Authentication__Audience"], "a person's token for the api must not be valid at the authz service")
 check(services["issuer"]["environment"]["ASPNETCORE_ENVIRONMENT"] == "Development", "the stub issuer only runs in Development")
-check("ASPNETCORE_ENVIRONMENT" not in api_env or api_env["ASPNETCORE_ENVIRONMENT"] != "Development", "the api image should not run in Development")
 
-for dockerfile in ["src/Poc.Api/Dockerfile", "src/Poc.DevIssuer/Dockerfile"]:
+for dockerfile in ["src/Poc.Api/Dockerfile", "src/Poc.DevIssuer/Dockerfile", "src/Poc.AuthzService/Dockerfile"]:
     full = (root / dockerfile).read_text()
     body = "\n".join(line for line in full.splitlines() if not line.lstrip().startswith("#"))  # instructions, not comments
     froms = re.findall(r"^FROM\s+(\S+)", body, flags=re.M)

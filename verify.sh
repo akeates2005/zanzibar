@@ -160,7 +160,7 @@ stage "Test hygiene: no engine, API or issuer processes left behind"
 # Test engines are started with --metrics-enabled=false (the dev helper keeps metrics on), so any survivor is a test leak.
 # The end-to-end stack is identified by its fixed ports and project names.
 # Anchored to the executable (the command line must start with it), so a shell whose text merely mentions these names never matches.
-leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer)\.dll' || true)"
+leaks="$(pgrep -af '^[^ ]*spicedb serve .*(--metrics-enabled=false|--metrics-addr=127\.0\.0\.1:9092)|^[^ ]*dotnet .*(Poc\.Api|Poc\.DevIssuer|Poc\.AuthzService)\.dll' || true)"
 if [[ -n "$leaks" ]]; then
   printf '%s\n' "$leaks" | cut -c1-160
   fail "the test run left SpiceDB, API or issuer processes running"
