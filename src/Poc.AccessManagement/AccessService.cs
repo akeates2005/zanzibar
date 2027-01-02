@@ -169,6 +169,7 @@ internal sealed class AccessService(
             throw new PermissionDeniedException(permission, resource);
     }
 
+    /// <summary>A grant and a revoke are both one update, which the engine applies whether or not the tuple is there.</summary>
     private async Task<GrantResult> ApplyAuditedAsync(Actor actor, GrantAction action, GrantTarget grant, CancellationToken ct)
     {
         var relationship = grant.ToRelationship();
@@ -180,9 +181,8 @@ internal sealed class AccessService(
         string token;
         try
         {
-            token = action == GrantAction.Grant
-                ? await tuples.WriteAsync([RelationshipUpdate.Touch(relationship)], ct).ConfigureAwait(false)
-                : await tuples.DeleteAsync(ExactFilter(grant), ct).ConfigureAwait(false);
+            var update = action == GrantAction.Grant ? RelationshipUpdate.Touch(relationship) : RelationshipUpdate.Delete(relationship);
+            token = await tuples.WriteAsync([update], ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -215,10 +215,4 @@ internal sealed class AccessService(
 
         return new GrantResult(entry.Id, token);
     }
-
-    private static RelationshipFilter ExactFilter(GrantTarget grant) => new(
-        grant.Resource.Type,
-        grant.Resource.Id,
-        grant.Relation,
-        new SubjectFilter(grant.Subject.Type, grant.Subject.Id, grant.Subject.Relation ?? string.Empty));
 }

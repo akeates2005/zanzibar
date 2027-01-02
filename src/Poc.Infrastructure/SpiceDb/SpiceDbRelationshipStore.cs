@@ -4,8 +4,8 @@ using Az = Authzed.Api.V1;
 
 namespace Poc.Infrastructure.SpiceDb;
 
-/// <summary><see cref="IRelationshipStore"/> over SpiceDB. Reads are fully consistent.</summary>
-public sealed class SpiceDbRelationshipStore(SpiceDbConnection connection) : IRelationshipStore
+/// <summary><see cref="IConditionalRelationshipStore"/> over SpiceDB. Reads are fully consistent.</summary>
+public sealed class SpiceDbRelationshipStore(SpiceDbConnection connection) : IConditionalRelationshipStore
 {
     private const uint DeleteBatchLimit = 1000;
 
@@ -72,7 +72,7 @@ public sealed class SpiceDbRelationshipStore(SpiceDbConnection connection) : IRe
         }, ct);
     }
 
-    public async Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
+    public async Task<string?> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);
         var protoFilter = filter.ToProto();

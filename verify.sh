@@ -101,6 +101,16 @@ Poc__SpiceDb__Endpoint="http://localhost:$SMOKE_PORT" Poc__SpiceDb__PresharedKey
   dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll deploy-schema --schema "$PWD/authz/schema.zed" --check || fail "deploy-schema --check"
 pass "deploy-schema --check: the schema keeps the rules between teams"
 
+stage "Schema: the C# constants are current with authz/schema.zed"
+# CLAUDE.md has the commands that write these files.
+constants() { # <file> <--shared | --team prefix>
+  dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed "${@:2}" \
+    --namespace Poc.Application.Authorization.Schema --out "src/Poc.Application/Authorization/Schema/$1" --check || fail "schema-constants: $1"
+}
+constants Shared.g.cs --shared
+constants Commerce.g.cs --team commerce
+pass "schema-constants --check: the generated constants match schema.zed"
+
 # Runs one test project and fails if it ran no tests (a misconfigured project must not pass).
 run_tests() { # <label> <project>
   local out; out="$(mktemp)"

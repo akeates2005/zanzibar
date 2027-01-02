@@ -60,6 +60,10 @@ Still stop and ask (with `AskUserQuestion` and a recommendation) for:
 - Build: `dotnet build Poc.sln -c Release --nologo -v quiet`. Format: `dotnet format Poc.sln`.
 - Schema: edit `authz/core/core.zed` or `authz/teams/<team>/<team>.zed`, then `zed schema compile authz/root.zed --out
   authz/schema.zed`, and commit both. `authz/schema.zed` is generated; `verify.sh` fails when it is out of date.
+- Constants: `src/Poc.Application/Authorization/Schema/*.g.cs` are generated from `authz/schema.zed`, and `verify.sh` fails when they are out of
+  date. After a schema change and a build: `dotnet src/Poc.Api/bin/Release/net10.0/Poc.Api.dll schema-constants --schema authz/schema.zed
+  --team commerce --namespace Poc.Application.Authorization.Schema --out src/Poc.Application/Authorization/Schema/Commerce.g.cs`, and the same
+  with `--shared` and `Shared.g.cs`. To remove a name that code uses, generate first and then fix the code.
 - One test class: `dotnet test tests/Poc.IntegrationTests -c Release --filter 'FullyQualifiedName~X'`. Use
   `--no-build` only chained after a successful `dotnet build ... &&` (the hook enforces this). Never pipe the build
   into `grep` before the `&&`: the `&&` then tests grep's exit, and `grep " error "` succeeds when the build fails.

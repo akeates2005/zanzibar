@@ -21,10 +21,18 @@ public interface IRelationshipStore : IRelationshipReader
     /// <summary>Applies all updates atomically in one request and returns the ZedToken for the write.</summary>
     Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, CancellationToken ct);
 
-    /// <summary>As <see cref="WriteAsync(IReadOnlyCollection{RelationshipUpdate}, CancellationToken)"/>, if every precondition holds at the moment of the write.</summary>
+    /// <summary>Deletes every match (looping over partial deletions).</summary>
+    /// <returns>The last ZedToken, or <c>null</c> when nothing matched and the store gave none.</returns>
+    Task<string?> DeleteAsync(RelationshipFilter filter, CancellationToken ct);
+}
+
+/// <summary>
+/// A store that can make a write depend on what is stored when it arrives. Only the platform service needs it, and only the
+/// engine offers it: a team's program reaches the engine through that service, which decides the preconditions itself.
+/// </summary>
+public interface IConditionalRelationshipStore : IRelationshipStore
+{
+    /// <summary>As <see cref="IRelationshipStore.WriteAsync"/>, if every precondition holds at the moment of the write.</summary>
     /// <exception cref="PreconditionFailedException">One did not, and nothing was written.</exception>
     Task<string> WriteAsync(IReadOnlyCollection<RelationshipUpdate> updates, IReadOnlyCollection<RelationshipPrecondition> preconditions, CancellationToken ct);
-
-    /// <summary>Deletes every match (looping over partial deletions) and returns the last ZedToken.</summary>
-    Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct);
 }

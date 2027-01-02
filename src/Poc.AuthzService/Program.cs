@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Registry;
+using Poc.AuthzClient;
 using Poc.AuthzService;
 using Poc.Hosting;
 using Poc.Infrastructure.SpiceDb;

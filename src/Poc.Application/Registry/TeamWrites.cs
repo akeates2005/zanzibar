@@ -13,7 +13,7 @@ namespace Poc.Application.Registry;
 /// absences that <see cref="StructuralRules"/> looked at. If any has changed in between, the engine refuses the write.
 /// </para>
 /// </summary>
-public sealed class TeamWrites(ClientScope scope, StructuralRules rules, AccessModelSource accessModel, IRelationshipStore tuples)
+public sealed class TeamWrites(ClientScope scope, StructuralRules rules, AccessModelSource accessModel, IConditionalRelationshipStore tuples)
 {
     /// <summary>The engine's default limit for one write.</summary>
     private const int UpdatesPerWrite = 1000;

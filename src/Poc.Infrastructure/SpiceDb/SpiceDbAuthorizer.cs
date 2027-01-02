@@ -11,7 +11,8 @@ namespace Poc.Infrastructure.SpiceDb;
 /// <see cref="IAuthorizer"/> over SpiceDB. Fail-closed: only an explicit <c>HasPermission</c> answer is true.
 /// Conditional results (caveats) count as denied; the schema defines no caveats, so none are expected.
 /// </summary>
-public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILogger<SpiceDbAuthorizer> logger) : IAuthorizer, IAuthorizerAtRevision
+public sealed partial class SpiceDbAuthorizer(SpiceDbConnection connection, ILogger<SpiceDbAuthorizer> logger)
+    : IAuthorizer, IAuthorizerAtRevision, ICheckExplainer
 {
     private string? _zedToken;
 

@@ -5,6 +5,7 @@ using Poc.AccessManagement;
 using Poc.Application.Access;
 using Poc.Application.Authorization;
 using Poc.Application.Persistence;
+using Poc.AuthzClient;
 using Poc.Infrastructure.SpiceDb;
 
 namespace Poc.UnitTests.Architecture;
@@ -119,14 +120,14 @@ public sealed class LayeringTests
             "Poc.Infrastructure.SpiceDb.ServiceCollectionExtensions",
             "Poc.Infrastructure.InfrastructureServiceCollectionExtensions",
         };
-        var store = typeof(IRelationshipStore).FullName!;
+        string[] stores = [typeof(IRelationshipStore).FullName!, typeof(IConditionalRelationshipStore).FullName!];
 
         foreach (var assembly in new[] { Domain, Application, AccessManagement, Infrastructure })
         {
-            var dependents = Types.InAssembly(assembly).That().HaveDependencyOn(store).GetTypes()
+            var dependents = Types.InAssembly(assembly).That().HaveDependencyOnAny(stores).GetTypes()
                 .Select(t => t.FullName!)
                 .Where(n => !n.Contains('+') && !n.Contains('<')) // skip compiler-generated nested types
-                .Where(n => n != store)
+                .Where(n => !stores.Contains(n))
                 .Order().ToList();
             Assert.Empty(dependents.Except(allowed));
         }
@@ -190,6 +191,23 @@ public sealed class LayeringTests
         var projects = SourceProjects();
         Assert.Equal(["Poc.Application"], projects["Poc.AccessManagement"].Projects);
         Assert.Equal(["Poc.Api"], projects.Where(p => p.Value.Projects.Contains("Poc.AccessManagement")).Select(p => p.Key));
+    }
+
+    /// <summary>
+    /// The client library is what other teams' programs reference. It uses the ports and nothing else of this application, so it
+    /// can become a package of its own once the ports do (zanzibar-2fv), and it has no way to the engine.
+    /// </summary>
+    [Fact]
+    public void The_client_library_uses_the_ports_and_nothing_else_of_this_application()
+    {
+        var client = typeof(AuthzClientOptions).Assembly;
+        Assert.Equal(["Poc.Application"], SourceProjects()["Poc.AuthzClient"].Projects);
+        Assert.Equal(["Microsoft.Extensions.DependencyInjection.Abstractions"], SourceProjects()["Poc.AuthzClient"].Packages);
+
+        var others = Application.GetTypes().Select(t => t.Namespace).Where(n => n is not (null or "Poc.Application.Authorization")).Distinct().ToArray();
+        Assert.Contains("Poc.Application.Commerce", others);
+        var result = Types.InAssembly(client).ShouldNot().HaveDependencyOnAny([.. others!, "Poc.Domain"]).GetResult();
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
     }
 
     /// <summary>

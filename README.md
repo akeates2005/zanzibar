@@ -274,11 +274,12 @@ authz/            schema.zed, compiled from root.zed, which imports the two part
   core/           the platform's shared types, the matrix (validation.yaml) and the permissions teams may build on (contract.yaml)
   teams/<team>/   a team's types, its own rules (validation.yaml) and its ownership entry (team.yaml)
 src/Poc.Domain    aggregates and events, references nothing
-src/Poc.Application   use cases, ports, permission constants
+src/Poc.Application   use cases, ports, permission constants (generated from the schema)
 src/Poc.AccessManagement  grants, groups and the grant audit, reached only through two interfaces in Poc.Application
 src/Poc.Infrastructure  EF Core, outbox, projector, SpiceDB adapter, seeding, recovery
 src/Poc.Hosting   tokens, error answers and tracing, shared by the two below
 src/Poc.Api       endpoints, the enforcement filter, the deploy and registry commands
+src/Poc.AuthzClient  the client library for those programs, and the platform service's contract
 src/Poc.AuthzService  the platform service that other teams' programs call (port 5070)
 src/Poc.DevIssuer the stub token issuer
 web/              the React client, its generated API types, and the Playwright journeys

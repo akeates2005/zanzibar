@@ -38,7 +38,14 @@ public interface IAuthorizer
     /// <summary>Every subject of <paramref name="subjectType"/> that holds the permission on the resource.</summary>
     Task<IReadOnlyList<SubjectRef>> LookupSubjectsAsync(
         ResourceRef resource, string permission, string subjectType, CancellationToken ct);
+}
 
-    /// <summary>A single check with the engine's resolution trace, for the permission explorer.</summary>
+/// <summary>
+/// Explains an answer, for the permission explorer. Separate from <see cref="IAuthorizer"/> because a trace passes through every
+/// team's types, so only Access Management has it: a team's program cannot ask for one.
+/// </summary>
+public interface ICheckExplainer
+{
+    /// <summary>A single check with the engine's resolution trace.</summary>
     Task<CheckExplanation> ExplainAsync(SubjectRef subject, string permission, ResourceRef resource, CancellationToken ct);
 }

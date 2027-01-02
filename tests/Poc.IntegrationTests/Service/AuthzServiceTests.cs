@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Poc.Application.Authorization;
-using Poc.AuthzService;
+using Poc.AuthzClient;
 using Poc.IntegrationTests.Fixtures;
 using static Poc.IntegrationTests.Service.AuthzServiceHost;
 

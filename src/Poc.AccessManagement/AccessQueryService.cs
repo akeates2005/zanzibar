@@ -19,6 +19,7 @@ internal sealed class AccessQueryService(
     IDirectoryQueries directory,
     ICommerceQueries commerce,
     IAuthorizer authorizer,
+    ICheckExplainer explainer,
     AccessModelSource accessModel,
     ObjectHierarchy hierarchy) : IAccessQueries
 {
@@ -108,7 +109,7 @@ internal sealed class AccessQueryService(
         RequirePermission(resource.Type, permission);
         if (!(await directory.GetUsersAsync([userId], ct).ConfigureAwait(false)).ContainsKey(userId))
             throw new RuleViolationException(GrantRuleCodes.UnknownSubject, $"User '{userId}' does not exist.");
-        return await authorizer.ExplainAsync(SubjectRef.User(userId), permission, resource, ct).ConfigureAwait(false);
+        return await explainer.ExplainAsync(SubjectRef.User(userId), permission, resource, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<GrantAuditView>> AuditAsync(ResourceRef resource, CancellationToken ct) =>

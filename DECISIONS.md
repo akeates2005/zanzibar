@@ -1062,3 +1062,28 @@ application sees `IAccessCommands`, `IAccessQueries` and the refusal codes (`src
 - **A deployed schema is used within 10 seconds, with no restart** (`PocOptions.SchemaCheckInterval`): the watchdog that checks for a
   lost schema now reads the access model again too. A read that began earlier never replaces a later one.
 - **Shown able to fail:** 5 deliberate breaks each failed a test.
+
+## Client library and generated constants (2027-01-02; zanzibar-n1k.10)
+
+`src/Poc.AuthzClient` is what another team's .NET program references. `AddAuthzClient` registers `IAuthorizer`, `IAuthorizerAtRevision`,
+`IRelationshipStore` and `IRelationshipReader` as clients of the platform service. The request and response shapes live here too, and the
+service uses the same ones.
+
+- **The ports hold only what both sides can keep.** Two things moved off them, so that no method of the client exists only to throw:
+  - `ExplainAsync` is now `ICheckExplainer`. A trace passes through every team's types, so only Access Management has it.
+  - Preconditions are now `IConditionalRelationshipStore`. Only the platform service uses them, and it decides them itself.
+- **One `WriteAsync` is one tuple or one move.** The service takes no more, and splitting a larger write could leave half of it done. Any other
+  write, and a delete wider than one object or one tuple, throws before anything is sent.
+- **`DeleteAsync` may return no ZedToken,** because the service gives none when there was nothing to delete. A revoke now goes through
+  `WriteAsync`, which always returns one.
+- **Signing in.** One token is shared by all calls and replaced a minute before it ends. A token the service refuses is replaced once. The
+  addresses must be https unless a setting allows otherwise, and redirects are not followed, so the secret and the token stay put.
+- **Nothing is retried** beyond that one sign-in. A failure says whether it is worth retrying (`IsTransient`), which is what an outbox needs.
+- **Constants are generated** by `Poc.Api schema-constants` from the compiled schema, which holds each team's `.zed` file with its partials
+  filled in. This application's own are generated too and replaced six hand-written files; `verify.sh` checks them.
+- **It still references `Poc.Application`,** for the ports. A test keeps it to that one namespace, so that the ports can become a package
+  (`zanzibar-2fv`).
+- **This application does not use the client.** It holds the engine itself, as the PRD says.
+- **Shown able to fail:** 23 deliberate breaks each failed a test.
+
+**Not verified:** a real issuer, and a program outside this repository (`zanzibar-bil`).

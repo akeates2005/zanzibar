@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Poc.Application.Authorization;
 using Poc.Application.Authorization.Schema;
 using Poc.Application.Registry;
+using Poc.AuthzClient;
 using Poc.AuthzService;
 using Poc.DevIssuer;
 using Poc.Infrastructure.SpiceDb;
@@ -90,7 +91,7 @@ public sealed class AuthzServiceHost : IAsyncLifetime
                 {
                     builder.Logging.ClearProviders();
                     builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
-                    builder.Services.Replace(ServiceDescriptor.Singleton<IRelationshipStore>(sp =>
+                    builder.Services.Replace(ServiceDescriptor.Singleton<IConditionalRelationshipStore>(sp =>
                         Faults = new FaultInjectingRelationshipStore(new SpiceDbRelationshipStore(sp.GetRequiredService<SpiceDbConnection>()))));
                 });
             await _service.StartAsync();
@@ -134,6 +135,22 @@ public sealed class AuthzServiceHost : IAsyncLifetime
         var http = new HttpClient { BaseAddress = new Uri(_service!.Urls.Single()) };
         if (token is not null) http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return http;
+    }
+
+    /// <summary>A program that uses the client library: what it registers, with this host's addresses.</summary>
+    public ServiceProvider Program(string client, Action<AuthzClientOptions>? configure = null)
+    {
+        var options = new AuthzClientOptions
+        {
+            ServiceUrl = new Uri(_service!.Urls.Single()),
+            TokenUrl = new Uri(_issuerUrl, "/connect/token"),
+            ClientId = client,
+            ClientSecret = SecretOf(client),
+            AllowInsecureTransport = true,
+        };
+        configure?.Invoke(options);
+        return new ServiceCollection().AddAuthzClient(options)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 
     public async Task DisposeAsync()

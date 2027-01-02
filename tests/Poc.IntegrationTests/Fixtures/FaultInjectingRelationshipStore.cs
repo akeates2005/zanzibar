@@ -6,7 +6,7 @@ namespace Poc.IntegrationTests.Fixtures;
 /// Wraps the real store to simulate the ways a network and an engine really fail, so resilience paths run through the real
 /// projector and commands. Every other call passes straight through to the real SpiceDB.
 /// </summary>
-public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : IRelationshipStore
+public sealed class FaultInjectingRelationshipStore(IConditionalRelationshipStore inner) : IConditionalRelationshipStore
 {
     private readonly object _gate = new();
     private Random _random = new(1);
@@ -85,7 +85,7 @@ public sealed class FaultInjectingRelationshipStore(IRelationshipStore inner) : 
         return inner.AnyAsync(filter, ct);
     }
 
-    public Task<string> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
+    public Task<string?> DeleteAsync(RelationshipFilter filter, CancellationToken ct)
     {
         ThrowIfDown("DeleteRelationships");
         ThrowIfWritesDown("DeleteRelationships");

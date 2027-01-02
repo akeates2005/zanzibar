@@ -55,8 +55,8 @@ flowchart LR
 
 **The layering is enforced, not just intended:** `Poc.Domain` references nothing, and `Poc.Application` references only
 the domain. Everything in `Poc.AccessManagement` but its registration is internal. Only `Poc.Infrastructure` may reference Authzed.Net or gRPC. Only named components may depend on the tuple
-writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:47`,
-`:55`, `:63`, `:107`, `:186`).
+writer, `IRelationshipStore`. Architecture tests check each of these (`tests/Poc.UnitTests/Architecture/LayeringTests.cs:48`,
+`:56`, `:64`, `:108`, `:187`).
 
 ### 1.2 The two stores and what each owns
 
@@ -231,7 +231,7 @@ definition shipping/parcel {
 }
 ```
 
-This example is the type used in `tests/Poc.IntegrationTests/Api/NewTeamTypeTests.cs:18-24`. That test shows such a type
+This example is the type used in `tests/Poc.IntegrationTests/Api/NewTeamTypeTests.cs:16-26`. That test shows such a type
 working through the Access endpoints with **no C# for it anywhere**.
 
 Put your types in `authz/teams/<team>/<team>.zed`, import that file in `authz/root.zed`, and compile
@@ -292,7 +292,7 @@ map to enable or disable controls. The server re-checks every request.
 - Your projector maps each event to `parent` tuples. Handle every event type: an unmapped event throws
   (`ProjectionPlan.cs`, the `_ =>` arm).
 - **Never write grant tuples.** Grants go through Access Management, so the scope rules and audit apply. The layering
-  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:107`).
+  test forbids Commerce code from depending on the tuple writer (`LayeringTests.cs:108`).
 - When an object is deleted, delete its tuples. An object with no `parent` tuple stops existing as far as the access
   layer is concerned (`ObjectHierarchy.cs:31`).
 
@@ -400,6 +400,13 @@ team that goes leaves its id in `authz/core/retired-teams.yaml`, so that nobody 
 | `relationships/write`, `relationships/delete` | One `parent` or reference tuple | Own types, under the same-customer rules. Never a role |
 | `objects/delete` | Everything an object holds | Own types, with nothing under the object |
 
+**From .NET,** reference `src/Poc.AuthzClient` and call `AddAuthzClient` with the two addresses and the program's id and secret. It registers
+the same `IAuthorizer` and `IRelationshipStore` that this application uses over the engine, so the code that asks and writes stays the same. It
+signs in by itself. A refusal is an `AuthzRefusedException` with the code; no answer is an `AuthorizationUnavailableException`, never a yes. One
+`WriteAsync` takes one tuple or one move, because that is what the service takes.
+
+**Constants for your types** come from the schema: `schema-constants` writes them (command in `CLAUDE.md`), and its `--check` finds an old file.
+
 The rules are in `src/Poc.Application/Registry/`. A refusal is 403 for scope, 422 with a code for a rule, 409 when something changed
 in between, and 503 when the engine cannot answer.
 
@@ -416,7 +423,7 @@ These gaps stand between the PoC and a shared engine. Each one is in `NEXT-STEPS
 | **Full consistency on every call** | Correct but expensive at scale. The proposal is at-least-as-fresh with the stored ZedToken, and full consistency for access-management screens | Proposed (step 2.4) |
 | **In-memory stores** | The app database is SQLite: in memory in demo mode, one file in preserve mode (`src/Poc.Infrastructure/Persistence/PocDatabase.cs`). SpiceDB uses its memory datastore | Proposed (step 2.3, needs CI for Postgres) |
 | **The resource tree lists only this app's types** | Another team's objects can be reached by link or by the `/access?type=&id=` page, but not by browsing (PRD rule 5 intersects with this app's tables) | By design for now |
-| **No packages yet** | Teams cannot consume the layer yet | Proposed (step 6) |
+| **No packages yet** | A team needs this repository to use the client library, which still references the whole of `Poc.Application` for the ports | **Client built 2027-01-02** (`zanzibar-n1k.10`, `src/Poc.AuthzClient`). Packages are `zanzibar-2fv` |
 
 ### 3.6 Target shape (Proposed; the check path and the registry source were decided 2026-11-29, see `NEXT-STEPS.md` step 7)
 

@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\Poc.Application\Poc.Application.csproj" />
     <ProjectReference Include="..\..\src\Poc.Infrastructure\Poc.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Poc.AccessManagement\Poc.AccessManagement.csproj" />
+    <ProjectReference Include="..\..\src\Poc.AuthzClient\Poc.AuthzClient.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

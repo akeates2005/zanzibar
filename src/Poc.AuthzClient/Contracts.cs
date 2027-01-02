@@ -1,4 +1,4 @@
-namespace Poc.AuthzService;
+namespace Poc.AuthzClient;
 
 // Every question is a POST: a type such as `billing/wallet` holds a slash, and ids should stay out of URLs, which get logged.
 
