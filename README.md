@@ -59,6 +59,41 @@ then `/api` answers 503. `curl http://localhost:5080/health` says when it is rea
 
 Stop with `Ctrl-C` in each terminal and `scripts/spicedb-local.sh stop`.
 
+### A second team's service: shipping
+
+`src/Poc.Shipping` keeps its own parcels and asks the platform service who may do what. To run it, start SpiceDB and the API as above.
+Start the issuer with a secret for shipping instead of the command in step 2. Any value will do, if both programs get the same one:
+
+```bash
+export SHIPPING_SECRET=dev-only-shipping-secret      # in each terminal that uses it
+
+# 2. the issuer, letting shipping sign in as a program
+dotnet run --project src/Poc.DevIssuer -- --Issuer:Clients:shipping-service="$SHIPPING_SECRET"
+
+# once the API is ready: write who owns which types, from the team.yaml files
+export Poc__SpiceDb__PresharedKey=zanzibar-dev-only-key
+dotnet run --project src/Poc.Api -- sync-registry --schema "$PWD/authz/schema.zed"
+
+# 5. the platform service, on :5070 (it needs the same SpiceDB key)
+dotnet run --project src/Poc.AuthzService
+
+# 6. shipping, on :5081
+dotnet run --project src/Poc.Shipping -- --Platform:ClientSecret="$SHIPPING_SECRET"
+```
+
+Alice, as Acme's administrator, can then create a parcel with their own token:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:5090/dev/token -H 'Content-Type: application/json' -d '{"userId":"alice"}' | jq -r .accessToken)
+curl -i -X POST http://localhost:5081/parcels -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"customerId":"acme","description":"A box of laptops"}'
+curl -s http://localhost:5081/parcels -H "Authorization: Bearer $TOKEN"
+```
+
+Someone who manages a parcel grants a courier through the API: `PUT /api/access/grants?type=shipping%2Fparcel&id={id}` with
+`{"relation":"courier","subject":{"type":"user","id":"frank"}}`. A request answers **202** while the platform has not taken a change,
+and **503** when the platform cannot answer. Shipping is not in Docker Compose.
+
 ### Docker Compose
 
 ```bash
@@ -281,6 +316,7 @@ src/Poc.Hosting   tokens, error answers and tracing, shared by the two below
 src/Poc.Api       endpoints, the enforcement filter, the deploy and registry commands
 src/Poc.AuthzClient  the client library for those programs, and the platform service's contract
 src/Poc.AuthzService  the platform service that other teams' programs call (port 5070)
+src/Poc.Shipping  a second team's service, for parcels (port 5081)
 src/Poc.DevIssuer the stub token issuer
 web/              the React client, its generated API types, and the Playwright journeys
 tests/            unit + architecture tests, and integration tests against a real SpiceDB

@@ -6,16 +6,16 @@ namespace Poc.IntegrationTests.Api;
 
 /// <summary>
 /// NEXT-STEPS step 3, "Done when": a type with grantable roles added to the deployed schema works through the API with no
-/// C# change. The API here runs schema.zed plus a <c>shipping/parcel</c> type this application has no table, constant or
+/// C# change. The API here runs schema.zed plus a <c>logistics/parcel</c> type this application has no table, constant or
 /// code for. Its objects exist only as <c>parent</c> tuples, written here as the owning team's projector would write them.
 /// </summary>
 public sealed class NewTeamTypeTests : ApiTestBase
 {
-    private const string Parcel = "shipping/parcel";
+    internal const string Parcel = "logistics/parcel";
 
     internal const string ParcelDefinition = """
 
-        definition shipping/parcel {
+        definition logistics/parcel {
             relation parent: customer
             relation handler: user | group#member
 
@@ -33,7 +33,7 @@ public sealed class NewTeamTypeTests : ApiTestBase
         await File.WriteAllTextAsync(_schemaPath, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "authz", "schema.zed")) + ParcelDefinition);
         Host = await ApiHost.StartAsync(settings => settings["Poc:SchemaPath"] = _schemaPath);
 
-        // The shipping team's projector, not this application, creates parcels: p1 under Acme, p2 under Globex.
+        // The logistics team's projector, not this application, creates parcels: p1 under Acme, p2 under Globex.
         await Host.Services.GetRequiredService<IRelationshipStore>().WriteAsync(
         [
             RelationshipUpdate.Touch(new Relationship(new ResourceRef(Parcel, "p1"), "parent", new SubjectRef("customer", "acme"))),

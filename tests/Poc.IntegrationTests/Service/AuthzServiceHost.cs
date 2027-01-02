@@ -35,7 +35,7 @@ public sealed class MovableClock : TimeProvider
 public sealed class AuthzServiceHost : IAsyncLifetime
 {
     public const string Billing = "billing-api";
-    public const string Shipping = "shipping-api";
+    public const string ShippingApi = "shipping-api";
     public const string Other = "other-api";
 
     private readonly Dictionary<string, HttpClient> _callers = [];
@@ -61,7 +61,7 @@ public sealed class AuthzServiceHost : IAsyncLifetime
         new Dictionary<string, IReadOnlyList<string>>(),
         [
             new("team-b", "billing", [], [Billing], [], new Dictionary<string, IReadOnlyList<string>> { ["billing/wallet"] = ["spend"] }, []),
-            new("team-s", "shipping", [], [Shipping], [], new Dictionary<string, IReadOnlyList<string>>(), ["billing/wallet"]),
+            new("team-s", "shipping", [], [ShippingApi], [], new Dictionary<string, IReadOnlyList<string>>(), ["billing/wallet"]),
             new("team-o", "other", [], [Other], [], new Dictionary<string, IReadOnlyList<string>>(), []),
         ],
         []);
@@ -77,29 +77,44 @@ public sealed class AuthzServiceHost : IAsyncLifetime
             await Tuples.WriteAsync([.. OwnershipRegistry.TuplesFor(Ownership).Select(RelationshipUpdate.Touch)], CancellationToken.None);
 
             (_issuer, Tokens, var issuerUrl) = await ApiHost.StartIssuerAsync(null, NativeSpiceDbHost.FreePort,
-                [.. new[] { Billing, Shipping, Other, "stranger" }.Select(c => $"--Issuer:Clients:{c}={SecretOf(c)}")]);
+                [.. new[] { Billing, ShippingApi, Other, "stranger" }.Select(c => $"--Issuer:Clients:{c}={SecretOf(c)}")]);
             _issuerUrl = new Uri(issuerUrl);
 
-            _service = AuthzServiceApp.Build(
-                [
-                    "--environment=Production", "--urls=http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning",
-                    $"--Authentication:Authority={issuerUrl}", "--Authentication:Audience=poc-authz", "--Authentication:ClientIdClaim=client_id",
-                    "--Authentication:RequireHttpsMetadata=false", $"--Poc:SpiceDb:Endpoint={Engine.Endpoint}", $"--Poc:SpiceDb:PresharedKey={Engine.PresharedKey}",
-                    "--Poc:SpiceDb:AllowInsecureTransport=true", "--Poc:SpiceDb:Deadline=00:00:02",
-                ],
-                builder =>
-                {
-                    builder.Logging.ClearProviders();
-                    builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
-                    builder.Services.Replace(ServiceDescriptor.Singleton<IConditionalRelationshipStore>(sp =>
-                        Faults = new FaultInjectingRelationshipStore(new SpiceDbRelationshipStore(sp.GetRequiredService<SpiceDbConnection>()))));
-                });
-            await _service.StartAsync();
-            _ = _service.Services.GetRequiredService<IRelationshipStore>();
+            (_service, Faults) = await StartServiceAsync(Engine, issuerUrl, Clock);
         }
         catch
         {
             await DisposeAsync(); // xunit does not, when this method throws
+            throw;
+        }
+    }
+
+    /// <summary>The platform service on a real port, over an engine and an issuer that are already running.</summary>
+    internal static async Task<(WebApplication Service, FaultInjectingRelationshipStore Faults)> StartServiceAsync(
+        NativeSpiceDbHost engine, string issuerUrl, TimeProvider clock)
+    {
+        var service = AuthzServiceApp.Build(
+            [
+                "--environment=Production", "--urls=http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning",
+                $"--Authentication:Authority={issuerUrl}", "--Authentication:Audience=poc-authz", "--Authentication:ClientIdClaim=client_id",
+                "--Authentication:RequireHttpsMetadata=false", $"--Poc:SpiceDb:Endpoint={engine.Endpoint}", $"--Poc:SpiceDb:PresharedKey={engine.PresharedKey}",
+                "--Poc:SpiceDb:AllowInsecureTransport=true", "--Poc:SpiceDb:Deadline=00:00:02",
+            ],
+            builder =>
+            {
+                builder.Logging.ClearProviders();
+                builder.Services.Replace(ServiceDescriptor.Singleton(clock));
+                builder.Services.Replace(ServiceDescriptor.Singleton<IConditionalRelationshipStore>(sp =>
+                    new FaultInjectingRelationshipStore(new SpiceDbRelationshipStore(sp.GetRequiredService<SpiceDbConnection>()))));
+            });
+        try
+        {
+            await service.StartAsync();
+            return (service, (FaultInjectingRelationshipStore)service.Services.GetRequiredService<IConditionalRelationshipStore>());
+        }
+        catch
+        {
+            await service.DisposeAsync();
             throw;
         }
     }

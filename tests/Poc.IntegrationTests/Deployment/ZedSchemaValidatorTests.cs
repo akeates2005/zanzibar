@@ -114,12 +114,12 @@ public sealed class ZedSchemaValidatorTests : IDisposable
     public async Task A_team_folders_validation_file_must_point_at_the_schema_being_deployed(string content)
     {
         CopyAll();
-        Directory.CreateDirectory(Path.Combine(_files, "teams", "shipping"));
-        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "shipping", "validation.yaml"), content);
+        Directory.CreateDirectory(Path.Combine(_files, "teams", "logistics"));
+        await File.WriteAllTextAsync(Path.Combine(_files, "teams", "logistics", "validation.yaml"), content);
 
         var message = await RefusedAsync();
 
-        Assert.Contains("'teams/shipping/validation.yaml' does not test 'schema.zed'", message, StringComparison.Ordinal);
+        Assert.Contains("'teams/logistics/validation.yaml' does not test 'schema.zed'", message, StringComparison.Ordinal);
         Assert.Contains("'schemaFile: ../../schema.zed'", message, StringComparison.Ordinal);
     }
 

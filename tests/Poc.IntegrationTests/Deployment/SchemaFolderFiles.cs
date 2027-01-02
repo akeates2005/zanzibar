@@ -59,6 +59,11 @@ internal static partial class SchemaFolderFiles
         await CompileAsync(folder);
     }
 
+    /// <summary>The platform's definitions and one team's, so that a test names every team there is, whoever else has joined.</summary>
+    public static string WithOnlyTeam(string schema, string prefix) =>
+        string.Join("\n\n", BlockRegex().Matches(schema).Where(b => SchemaNames.PrefixOf(b.Groups["name"].Value) is var p
+            && (p.Length == 0 || p == SchemaNames.PlatformPrefix || p == prefix)).Select(b => b.Value)) + "\n";
+
     public static async Task CompileAsync(string folder)
     {
         var info = new ProcessStartInfo("zed") { WorkingDirectory = folder, RedirectStandardError = true, UseShellExecute = false };

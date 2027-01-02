@@ -407,6 +407,11 @@ signs in by itself. A refusal is an `AuthzRefusedException` with the code; no an
 
 **Constants for your types** come from the schema: `schema-constants` writes them (command in `CLAUDE.md`), and its `--check` finds an old file.
 
+**A working example** is `src/Poc.Shipping`, a second team's service for parcels (`authz/teams/shipping/`). It checks `create_child` on
+the customer, saves the parcel with a message in its own outbox, and sends that message as a `parent` tuple (`ParcelOutbox.cs`). Until the
+platform has taken it, nobody can see the parcel. This application refuses to delete anything that has another team's objects directly under
+it (`OtherTeamsChildren.cs`).
+
 The rules are in `src/Poc.Application/Registry/`. A refusal is 403 for scope, 422 with a code for a rule, 409 when something changed
 in between, and 503 when the engine cannot answer.
 

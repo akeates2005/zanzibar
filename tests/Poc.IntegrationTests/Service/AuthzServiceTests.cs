@@ -114,7 +114,7 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["client_id"] = Billing }, "poc-api")));
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["sub"] = Billing })));
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["client_id"] = "a b" })));
-        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["client_id"] = new[] { Billing, Shipping } })));
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["client_id"] = new[] { Billing, ShippingApi } })));
         // A person signed in through the program: the token names both.
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(Token(new() { ["client_id"] = Billing, ["extension_userId"] = "alice" })));
     }
@@ -147,29 +147,29 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
 
         Assert.True(await MayAsync(Billing, Ann, Wallet("w"), "spend"));
         Assert.False(await MayAsync(Billing, Ann, Wallet("w"), "manage_access"));
-        Assert.True(await MayAsync(Shipping, Ann, C2, "admin"));
-        Assert.False(await MayAsync(Shipping, Ann, C1, "admin"));
-        Assert.True(await MayAsync(Shipping, Ann, Wallet("w"), "spend"));
+        Assert.True(await MayAsync(ShippingApi, Ann, C2, "admin"));
+        Assert.False(await MayAsync(ShippingApi, Ann, C1, "admin"));
+        Assert.True(await MayAsync(ShippingApi, Ann, Wallet("w"), "spend"));
     }
 
     [Fact]
     public async Task Everything_else_is_out_of_scope_whether_or_not_it_exists()
     {
-        await OutOfScopeAsync(Shipping, "check", Question(Ann, Wallet("w"), "view")); // exported: spend only
-        await OutOfScopeAsync(Shipping, "check", Question(Ann, new("billing/tariff", "t"), "view"));
+        await OutOfScopeAsync(ShippingApi, "check", Question(Ann, Wallet("w"), "view")); // exported: spend only
+        await OutOfScopeAsync(ShippingApi, "check", Question(Ann, new("billing/tariff", "t"), "view"));
         await OutOfScopeAsync(Billing, "check", Question(Ann, Parcel("p"), "view"));
         await OutOfScopeAsync(Other, "check", Question(Ann, Wallet("w"), "spend")); // does not use it
-        await OutOfScopeAsync(Shipping, "check", Question(Ann, new("nowhere/thing", "t"), "view"));
-        await OutOfScopeAsync(Shipping, "check", Question(Ann, new("bad prefix/thing", "t"), "view"));
+        await OutOfScopeAsync(ShippingApi, "check", Question(Ann, new("nowhere/thing", "t"), "view"));
+        await OutOfScopeAsync(ShippingApi, "check", Question(Ann, new("bad prefix/thing", "t"), "view"));
         await OutOfScopeAsync(Billing, "check", Question(new("authz/client", Billing), new("authz/namespace", "billing"), "write"));
         // One permission out of scope refuses the whole question.
-        await OutOfScopeAsync(Shipping, "check", new { subject = Dto(Ann), resource = Dto(Wallet("w")), permissions = Names("spend", "view") });
+        await OutOfScopeAsync(ShippingApi, "check", new { subject = Dto(Ann), resource = Dto(Wallet("w")), permissions = Names("spend", "view") });
     }
 
     [Fact]
     public async Task A_question_may_be_about_people_and_the_programs_own_objects_but_not_another_teams()
     {
-        await OutOfScopeAsync(Shipping, "check", Question(new(Wallet("w").Type, Wallet("w").Id), Parcel("p"), "view"));
+        await OutOfScopeAsync(ShippingApi, "check", Question(new(Wallet("w").Type, Wallet("w").Id), Parcel("p"), "view"));
         await OutOfScopeAsync(Billing, "lookup-subjects", new { resource = Dto(Wallet("w")), permission = "view", subjectType = "authz/client" });
         await OutOfScopeAsync(Billing, "lookup-resources", new { subject = Dto(new SubjectRef("authz/client", Billing)), resourceType = "billing/wallet", permission = "view" });
     }
@@ -196,14 +196,14 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
 
         object Resources(string permission) => new { subject = Dto(Ann), resourceType = "billing/wallet", permission };
         object Subjects(string permission) => new { resource = Dto(Wallet("w1")), permission, subjectType = "user" };
-        foreach (var client in new[] { Billing, Shipping })
+        foreach (var client in new[] { Billing, ShippingApi })
         {
             Assert.Equal([Wallet("w1").Id], (await OkAsync<LookupResourcesResponse>(client, "lookup-resources", Resources("spend"))).Ids);
             Assert.Equal([Ann.Id], (await OkAsync<LookupSubjectsResponse>(client, "lookup-subjects", Subjects("spend"))).Ids);
         }
 
-        await OutOfScopeAsync(Shipping, "lookup-resources", Resources("view"));
-        await OutOfScopeAsync(Shipping, "lookup-subjects", Subjects("view"));
+        await OutOfScopeAsync(ShippingApi, "lookup-resources", Resources("view"));
+        await OutOfScopeAsync(ShippingApi, "lookup-subjects", Subjects("view"));
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
         var spenders = await OkAsync<ReadRelationshipsResponse>(Billing, "relationships/read", Filter("billing/wallet", "spender"));
         Assert.Equal(Ann.Id, Assert.Single(spenders.Relationships).Subject!.Id);
 
-        await OutOfScopeAsync(Shipping, "relationships/read", Filter("billing/wallet"));
+        await OutOfScopeAsync(ShippingApi, "relationships/read", Filter("billing/wallet"));
         await OutOfScopeAsync(Billing, "relationships/read", Filter("customer"));
         await OutOfScopeAsync(Billing, "relationships/read", new { resourceType = "authz/team" });
         await RuleAsync("invalid_object", Billing, "relationships/read", Filter("billing/wallet", "nothing"));
@@ -241,18 +241,18 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
     public async Task A_program_creates_moves_and_links_its_own_objects()
     {
         await StoreAsync(Wallet("w"), "parent", C1);
-        await WriteAsync(Shipping, Depot("d"), "parent", C1);
-        await WriteAsync(Shipping, Parcel("p"), "parent", C1);
-        await WriteAsync(Shipping, Parcel("p"), "payer", Wallet("w"));
+        await WriteAsync(ShippingApi, Depot("d"), "parent", C1);
+        await WriteAsync(ShippingApi, Parcel("p"), "parent", C1);
+        await WriteAsync(ShippingApi, Parcel("p"), "payer", Wallet("w"));
         Assert.Equal([$"parent@{C1}", $"payer@{Wallet("w")}"], await HeldAsync(Parcel("p")));
 
         // The new parent replaces the old one: two would put the object in two places at once.
-        await WriteAsync(Shipping, Parcel("p"), "parent", Depot("d"));
+        await WriteAsync(ShippingApi, Parcel("p"), "parent", Depot("d"));
         Assert.Equal([$"parent@{Depot("d")}", $"payer@{Wallet("w")}"], await HeldAsync(Parcel("p")));
 
-        await WriteAsync(Shipping, Parcel("p"), "parent", Depot("d")); // a replay
-        await OkAsync<WriteResponse>(Shipping, "relationships/delete", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
-        await OkAsync<WriteResponse>(Shipping, "relationships/delete", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
+        await WriteAsync(ShippingApi, Parcel("p"), "parent", Depot("d")); // a replay
+        await OkAsync<WriteResponse>(ShippingApi, "relationships/delete", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
+        await OkAsync<WriteResponse>(ShippingApi, "relationships/delete", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
         Assert.Equal([$"parent@{Depot("d")}"], await HeldAsync(Parcel("p")));
     }
 
@@ -263,7 +263,7 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
     {
         await RuleAsync("platform_type", Billing, path, Dto(ClientTuple("team-b", "friend")));
         await RuleAsync("role_grant", Billing, path, Dto(new Relationship(Wallet("w"), "spender", Ann)));
-        await RuleAsync("role_grant", Shipping, path, Dto(new Relationship(Wallet("w"), "spender", Ann)));
+        await RuleAsync("role_grant", ShippingApi, path, Dto(new Relationship(Wallet("w"), "spender", Ann)));
         await RuleAsync("unknown_type", Billing, path, Dto(Tuple(new("billing/nothing", "n"), "parent", C1)));
         await RuleAsync("unknown_type", Billing, path, Dto(Tuple(new("user", "ann"), "parent", C1)));
         await RuleAsync("unknown_relation", Billing, path, Dto(Tuple(Wallet("w"), "cousin", C1)));
@@ -273,9 +273,9 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
     public async Task Another_teams_types_and_the_shared_types_cannot_be_written()
     {
         await StoreAsync(Wallet("w"), "parent", C1);
-        await OutOfScopeAsync(Shipping, "relationships/write", Dto(Tuple(Wallet("new"), "parent", C1)));
-        await OutOfScopeAsync(Shipping, "relationships/delete", Dto(Tuple(Wallet("w"), "backup", Wallet("w"))));
-        await OutOfScopeAsync(Shipping, "objects/delete", Dto(Wallet("w")));
+        await OutOfScopeAsync(ShippingApi, "relationships/write", Dto(Tuple(Wallet("new"), "parent", C1)));
+        await OutOfScopeAsync(ShippingApi, "relationships/delete", Dto(Tuple(Wallet("w"), "backup", Wallet("w"))));
+        await OutOfScopeAsync(ShippingApi, "objects/delete", Dto(Wallet("w")));
         await OutOfScopeAsync(Billing, "relationships/write", Dto(Tuple(new("customer", $"new-{_u}"), "parent", Main)));
         await OutOfScopeAsync(Billing, "objects/delete", Dto(C1));
         Assert.Equal([$"parent@{C1}"], await HeldAsync(Wallet("w")));
@@ -285,27 +285,27 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
     public async Task The_same_customer_rules_are_enforced()
     {
         await StoreAsync(Wallet("w"), "parent", C1);
-        await WriteAsync(Shipping, Parcel("p"), "parent", C2);
+        await WriteAsync(ShippingApi, Parcel("p"), "parent", C2);
 
-        await RuleAsync("cross_customer_reference", Shipping, "relationships/write", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
-        await RuleAsync("cross_customer_move", Shipping, "relationships/write", Dto(Tuple(Parcel("p"), "parent", C1)));
-        await RuleAsync("subject_not_accepted", Shipping, "relationships/write", Dto(Tuple(Parcel("p"), "parent", Wallet("w"))));
-        await RuleAsync("parent_required", Shipping, "relationships/delete", Dto(Tuple(Parcel("p"), "parent", C2)));
+        await RuleAsync("cross_customer_reference", ShippingApi, "relationships/write", Dto(Tuple(Parcel("p"), "payer", Wallet("w"))));
+        await RuleAsync("cross_customer_move", ShippingApi, "relationships/write", Dto(Tuple(Parcel("p"), "parent", C1)));
+        await RuleAsync("subject_not_accepted", ShippingApi, "relationships/write", Dto(Tuple(Parcel("p"), "parent", Wallet("w"))));
+        await RuleAsync("parent_required", ShippingApi, "relationships/delete", Dto(Tuple(Parcel("p"), "parent", C2)));
         Assert.Equal([$"parent@{C2}"], await HeldAsync(Parcel("p")));
     }
 
     [Fact]
     public async Task Deleting_an_object_takes_everything_it_holds_once_nothing_is_under_it()
     {
-        await WriteAsync(Shipping, Depot("d"), "parent", C1);
-        await WriteAsync(Shipping, Parcel("p"), "parent", Depot("d"));
-        await RuleAsync("has_children", Shipping, "objects/delete", Dto(Depot("d")));
+        await WriteAsync(ShippingApi, Depot("d"), "parent", C1);
+        await WriteAsync(ShippingApi, Parcel("p"), "parent", Depot("d"));
+        await RuleAsync("has_children", ShippingApi, "objects/delete", Dto(Depot("d")));
         Assert.Equal([$"parent@{C1}"], await HeldAsync(Depot("d")));
 
-        await OkAsync<WriteResponse>(Shipping, "objects/delete", Dto(Parcel("p")));
-        Assert.NotNull((await OkAsync<WriteResponse>(Shipping, "objects/delete", Dto(Depot("d")))).ZedToken);
+        await OkAsync<WriteResponse>(ShippingApi, "objects/delete", Dto(Parcel("p")));
+        Assert.NotNull((await OkAsync<WriteResponse>(ShippingApi, "objects/delete", Dto(Depot("d")))).ZedToken);
         Assert.Empty(await HeldAsync(Depot("d")));
-        Assert.Null((await OkAsync<WriteResponse>(Shipping, "objects/delete", Dto(Depot("d")))).ZedToken);
+        Assert.Null((await OkAsync<WriteResponse>(ShippingApi, "objects/delete", Dto(Depot("d")))).ZedToken);
     }
 
     [Fact]
@@ -368,15 +368,15 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
         await StoreAsync(Parcel("old"), "parent", C1);
 
         // The parent has gone.
-        await ChangedMeanwhileAsync(() => UnstoreAsync(Tuple(Depot("d"), "parent", C1)), Shipping, "relationships/write", Dto(Tuple(Parcel("p1"), "parent", Depot("d"))));
+        await ChangedMeanwhileAsync(() => UnstoreAsync(Tuple(Depot("d"), "parent", C1)), ShippingApi, "relationships/write", Dto(Tuple(Parcel("p1"), "parent", Depot("d"))));
         // Somebody else has used the id, as an object and as the target of a reference.
-        await ChangedMeanwhileAsync(() => StoreAsync(Parcel("p2"), "parent", C2), Shipping, "relationships/write", Dto(Tuple(Parcel("p2"), "parent", C1)));
+        await ChangedMeanwhileAsync(() => StoreAsync(Parcel("p2"), "parent", C2), ShippingApi, "relationships/write", Dto(Tuple(Parcel("p2"), "parent", C1)));
         await ChangedMeanwhileAsync(() => StoreAsync(Parcel("old"), "payer", Wallet("new")), Billing, "relationships/write", Dto(Tuple(Wallet("new"), "parent", C2)));
         // The object at the other end has gone.
-        await ChangedMeanwhileAsync(() => UnstoreAsync(Tuple(Wallet("w"), "parent", C1)), Shipping, "relationships/write", Dto(Tuple(Parcel("old"), "payer", Wallet("w"))));
+        await ChangedMeanwhileAsync(() => UnstoreAsync(Tuple(Wallet("w"), "parent", C1)), ShippingApi, "relationships/write", Dto(Tuple(Parcel("old"), "payer", Wallet("w"))));
         // A child has arrived.
         await StoreAsync(Depot("d2"), "parent", C1);
-        await ChangedMeanwhileAsync(() => StoreAsync(Parcel("p3"), "parent", Depot("d2")), Shipping, "objects/delete", Dto(Depot("d2")));
+        await ChangedMeanwhileAsync(() => StoreAsync(Parcel("p3"), "parent", Depot("d2")), ShippingApi, "objects/delete", Dto(Depot("d2")));
         Assert.Equal([$"parent@{C1}"], await HeldAsync(Depot("d2")));
     }
 
@@ -388,7 +388,7 @@ public sealed class AuthzServiceTests(AuthzServiceHost host) : IClassFixture<Aut
 
         await ChangedMeanwhileAsync(
             () => host.Tuples.WriteAsync([RelationshipUpdate.Delete(Tuple(Depot("b"), "parent", C1)), RelationshipUpdate.Touch(Tuple(Depot("b"), "parent", Depot("a")))], Ct),
-            Shipping, "relationships/write", Dto(Tuple(Depot("a"), "parent", Depot("b"))));
+            ShippingApi, "relationships/write", Dto(Tuple(Depot("a"), "parent", Depot("b"))));
         Assert.Equal([$"parent@{C1}"], await HeldAsync(Depot("a")));
     }
 }
@@ -451,7 +451,7 @@ public sealed class AuthzServiceChangeTests : IAsyncLifetime
         _host.Clock.Advance(TimeSpan.FromSeconds(1));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await CheckAsync(Billing, "billing/wallet", "spend"));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, await CheckAsync(Shipping, "billing/wallet", "spend"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await CheckAsync(ShippingApi, "billing/wallet", "spend"));
         _host.Clock.Advance(TimeSpan.FromSeconds(5));
         using var ill = await anyone.GetAsync(new Uri("/health", UriKind.Relative));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, ill.StatusCode);

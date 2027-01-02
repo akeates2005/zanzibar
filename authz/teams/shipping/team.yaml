@@ -1,0 +1,9 @@
+# Who owns the types under this prefix and which programs may act for them. Reviewed in pull requests, and written into SpiceDB
+# by `sync-registry`.
+id: team-0002  # never changes, and is never used for another team
+prefix: shipping
+owners: []     # people who may change this entry; none named yet
+clients: [shipping-service]  # client ids that may call the platform service for these types
+deployers: []  # client ids that may deploy this team's schema; none exist yet
+exports: {}    # type: [permissions] that other teams may build on or check
+uses: []       # other teams' types that this team's clients may check, as far as they are exported

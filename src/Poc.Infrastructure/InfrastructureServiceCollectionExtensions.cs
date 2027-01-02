@@ -54,6 +54,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ObjectReadService>();
         services.AddSingleton<AccessModelSource>();
         services.AddSingleton<ObjectHierarchy>();
+        services.AddSingleton<OtherTeamsChildren>();
         services.AddScoped<DefaultGrantPolicy>();
 
         services.AddSingleton<ReconciliationService>();

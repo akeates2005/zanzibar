@@ -11,9 +11,9 @@ namespace Poc.IntegrationTests.Deployment;
 /// <summary>The command that writes the teams' entries into SpiceDB, against a real one and the real <c>zed</c>.</summary>
 public sealed class SyncRegistryCommandTests : IAsyncLifetime
 {
-    private const string Shipping = """
+    private const string Logistics = """
 
-        definition shipping/parcel {
+        definition logistics/parcel {
             relation parent: customer
             relation handler: user
 
@@ -35,7 +35,7 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
           commerce/subscription: [view]
         """;
 
-    private const string UsesWallet = "id: team-s\nprefix: shipping\nclients: [s-api]\nuses: [commerce/wallet]\n";
+    private const string UsesWallet = "id: team-s\nprefix: logistics\nclients: [s-api]\nuses: [commerce/wallet]\n";
 
     private static readonly string[] Everything =
     [
@@ -43,12 +43,14 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
         "authz/namespace:_shared#reader@authz/team:team-c",
         "authz/namespace:_shared#reader@authz/team:team-s",
         "authz/namespace:commerce#owner@authz/team:team-c",
-        "authz/namespace:shipping#owner@authz/team:team-s",
+        "authz/namespace:logistics#owner@authz/team:team-s",
         "authz/team:team-c#client@authz/client:c-api",
         "authz/team:team-c#deployer@authz/client:c-ci",
         "authz/team:team-c#owner@user:ann",
         "authz/team:team-s#client@authz/client:s-api",
     ];
+
+    private static readonly string WithCommerceOnly = SchemaFolderFiles.WithOnlyTeam(SpiceDbFixture.SchemaText, "commerce");
 
     private readonly string _files = Directory.CreateTempSubdirectory("poc-registry-").FullName;
     private NativeSpiceDbHost _host = null!;
@@ -63,8 +65,8 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
         _connection = SpiceDbFixture.NewConnection(_host);
         _tuples = new SpiceDbRelationshipStore(_connection);
         await WriteEntryAsync("commerce", Commerce);
-        await WriteEntryAsync("shipping", UsesWallet);
-        await UseSchemaAsync(SpiceDbFixture.SchemaText + Shipping);
+        await WriteEntryAsync("logistics", UsesWallet);
+        await UseSchemaAsync(WithCommerceOnly + Logistics);
     }
 
     public async Task DisposeAsync()
@@ -155,7 +157,7 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
     public async Task What_the_entries_no_longer_say_is_taken_away()
     {
         await SucceedsAsync();
-        await WriteEntryAsync("shipping", "id: team-s\nprefix: shipping\nclients: [s-new]\n");
+        await WriteEntryAsync("logistics", "id: team-s\nprefix: logistics\nclients: [s-new]\n");
 
         Assert.Equal(
             [
@@ -187,16 +189,16 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
     public async Task A_team_is_removed_only_once_its_id_is_retired_and_nobody_gets_that_id_again()
     {
         await SucceedsAsync();
-        Directory.Delete(Path.Combine(_files, "teams", "shipping"), recursive: true);
-        await UseSchemaAsync(SpiceDbFixture.SchemaText);
+        Directory.Delete(Path.Combine(_files, "teams", "logistics"), recursive: true);
+        await UseSchemaAsync(WithCommerceOnly);
         Assert.Contains("'team-s', which has no folder", await RefusedAsync(), StringComparison.Ordinal);
 
         await File.WriteAllTextAsync(Path.Combine(_files, "core", "retired-teams.yaml"), "teams: [team-s]\n");
         await SucceedsAsync();
         Assert.Equal(Everything.Where(t => !t.Contains("team-s", StringComparison.Ordinal)), await HeldAsync());
 
-        await WriteEntryAsync("shipping", "id: team-s\nprefix: shipping\n");
-        await UseSchemaAsync(SpiceDbFixture.SchemaText + Shipping);
+        await WriteEntryAsync("logistics", "id: team-s\nprefix: logistics\n");
+        await UseSchemaAsync(WithCommerceOnly + Logistics);
         Assert.Contains("'team-s' belonged to a team that is gone", await RefusedAsync(), StringComparison.Ordinal);
     }
 
@@ -214,14 +216,14 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
     [Fact]
     public async Task A_folder_whose_schema_is_not_live_is_refused()
     {
-        await SchemaFolderFiles.WriteAsync(_files, SpiceDbFixture.SchemaText + Shipping.Replace("handler", "carrier", StringComparison.Ordinal));
+        await SchemaFolderFiles.WriteAsync(_files, WithCommerceOnly + Logistics.Replace("handler", "carrier", StringComparison.Ordinal));
         Assert.Contains("Run deploy-schema first", await RefusedAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Entries_that_break_a_rule_are_refused()
     {
-        await WriteEntryAsync("shipping", "id: team-s\nprefix: shipping\nclients: [c-api]\n");
+        await WriteEntryAsync("logistics", "id: team-s\nprefix: logistics\nclients: [c-api]\n");
         Assert.Contains("More than one team lists the client 'c-api'", await RefusedAsync(), StringComparison.Ordinal);
     }
 
@@ -229,7 +231,7 @@ public sealed class SyncRegistryCommandTests : IAsyncLifetime
     public async Task More_changes_than_one_write_may_hold_are_all_applied()
     {
         var clients = Enumerable.Range(0, 1100).Select(i => $"s-{i}").ToList();
-        await WriteEntryAsync("shipping", $"id: team-s\nprefix: shipping\nclients: [{string.Join(", ", clients)}]\n");
+        await WriteEntryAsync("logistics", $"id: team-s\nprefix: logistics\nclients: [{string.Join(", ", clients)}]\n");
         await SucceedsAsync();
 
         var held = await _tuples.ReadAsync(new RelationshipFilter("authz/team", "team-s"), Ct);

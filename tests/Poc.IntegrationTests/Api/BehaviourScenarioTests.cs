@@ -235,15 +235,29 @@ public sealed class BehaviourScenarioTests : ApiTestBase
         var created = await (await priya.PostJsonAsync("/api/customers", new { name = "Short lived" })).ExpectAsync(HttpStatusCode.Created);
         var id = created.GetProperty("id").GetString()!;
 
-        Host.Faults.Down = true;
+        Host.Faults.WritesDown = true;
         var accepted = await (await priya.DeleteAsync($"/api/customers/{id}")).ExpectAsync(HttpStatusCode.Accepted);
         Assert.True(accepted.GetProperty("authorisationPending").GetBoolean());
-        Host.Faults.Down = false;
+        Host.Faults.WritesDown = false;
 
         await EventuallyAsync(
             async () => (await Host.Services.GetService<Poc.Application.Projection.IOutboxInspector>()!.GetStatusAsync(Ct)).Pending == 0,
             "the delete's tuples were never removed");
         await (await priya.GetAsync($"/api/customers/{id}")).ExpectProblemAsync(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_delete_is_refused_with_503_while_the_engine_cannot_say_whether_another_teams_objects_are_under_it()
+    {
+        var priya = await AsAsync("priya");
+        var created = await (await priya.PostJsonAsync("/api/customers", new { name = "Kept" })).ExpectAsync(HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetString()!;
+
+        Host.Faults.Down = true; // the permission check still succeeds; the read for other teams' objects does not
+        await (await priya.DeleteAsync($"/api/customers/{id}")).ExpectProblemAsync(HttpStatusCode.ServiceUnavailable);
+        Host.Faults.Down = false;
+
+        await (await priya.GetAsync($"/api/customers/{id}")).ExpectAsync(HttpStatusCode.OK);
     }
 
     private static new async Task EventuallyAsync(Func<Task<bool>> condition, string failure, int seconds = 15)
