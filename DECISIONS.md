@@ -34,7 +34,7 @@ The integration test fixture will sit behind an interface so it can start a nati
 ## Phase 1 decisions (PRD silent)
 
 - **SpiceDB telemetry off.** SpiceDB reports usage to `telemetry.authzed.com` by default, and checks for new releases. Every invocation (native script, Compose) passes `--telemetry-endpoint=` and `--skip-release-check=true`. A proof of concept should make no unrequested outbound calls.
-- **No Compose healthcheck on SpiceDB.** `spicedb` has no health-probe subcommand and I have not confirmed one is available in the image. The API waits for SpiceDB at start-up (PRD), so a container healthcheck is not needed.
+- **No Compose healthcheck on SpiceDB.** `spicedb` has no health-probe subcommand and I have not confirmed one is available in the image. The API waits for SpiceDB at start-up (PRD), so a container healthcheck is not needed. **Changed 2027-01-02:** see "Container images and healthchecks".
 - **Compose holds only SpiceDB in Phase 1.** `api`, `issuer` and `web` services need Dockerfiles that arrive in Phases 4-6; adding them now would break `docker compose config`. The file binds SpiceDB to 127.0.0.1 only.
 - **`verify.sh` reports skipped stages explicitly.** A skip is listed in the summary and is not a pass. Skips for .NET and web stages are removed as those phases land, at which point their absence becomes a failure.
 - **Matrix presence guard.** `verify.sh` checks that each of the 70 PRD matrix cells is asserted by name, because a count threshold let a thinned matrix pass. Values are checked by `zed validate`.
@@ -186,7 +186,7 @@ The integration test fixture will sit behind an interface so it can start a nati
 **Deployment shape**
 - **The API serves the built client** (the PRD's "static build served by the API container"), so there is no separate `web` service and the Compose app lives on **:5080**, not 5173. The fallback to `index.html` uses `{*path:nonfile:regex(...)}`: without `nonfile` the fallback route matches asset paths first and ASP.NET's static-file middleware, which skips any request that already matched an endpoint, never serves them (found by a failing test). The regex keeps `/api`, `/health` and `/openapi` out of the fallback so they stay JSON. The fallback declares its access (anonymous, no data) like every other endpoint.
 - **Two settings make a container network work.** `Authentication:MetadataAddress` lets the API fetch discovery and keys from `http://issuer:5090` while `Authority` stays the public name tokens carry; and the stub issuer's discovery document points `jwks_uri` at the address the document was *requested* on, not at its public name. Both are tested with a public issuer name that does not resolve at all.
-- **The API image runs in Production** with everything from the environment (nothing from `appsettings.Development.json`); the issuer image must run in Development (it refuses otherwise). Images run as the base image's non-root `app` user, use the floating `9.0` tags (to be pinned to a digest once they have been built), and bake in no secret. There are no container healthchecks: the runtime image has no curl, and `/health` is available to an orchestrator.
+- **The API image runs in Production** with everything from the environment (nothing from `appsettings.Development.json`); the issuer image must run in Development (it refuses otherwise). Images run as the base image's non-root `app` user, use the floating `9.0` tags (to be pinned to a digest once they have been built), and bake in no secret. There are no container healthchecks: the runtime image has no curl, and `/health` is available to an orchestrator. **Changed 2027-01-02:** see "Container images and healthchecks".
 - **No security headers or CSP are set** on the static client (Mantine injects inline styles, which would need a considered policy). Recorded as a known gap for anything beyond a demonstration. **Closed 2027-01-02:** see "Security headers on the web client".
 - **The README's ten-minute demonstration is itself a test.** Its steps 2, 4, 5, 6 and 7 are Playwright journeys (`e2e/demo.spec.ts`), run against both the dev stack and the published build, so the script cannot drift from the application. Steps 1 and 8 need a person or a stopped engine and are covered by other tests.
 
@@ -1106,3 +1106,19 @@ Andrew chose the strict policy with a one-time code over relaxed styles or basic
 - **Shown able to fail:** 11 deliberate breaks each failed a test.
 
 **Not verified:** browsers other than Chrome, and a real issuer that signs people in by redirect.
+
+## Container images and healthchecks (2027-01-02; zanzibar-hsd)
+
+Andrew chose exact images with update requests over updating by hand or version numbers alone.
+
+- **Every image is fixed by version and digest,** in the three Dockerfiles and for SpiceDB in `docker-compose.yml`. The version is there for
+  people; the digest decides what is pulled.
+- **Dependabot proposes newer ones weekly** (`.github/dependabot.yml`), without major versions. GitHub reads that file only on the default
+  branch, so nothing is proposed until it is on `main`. An update to SpiceDB also needs `SPICEDB_VERSION` and its checksum changed in
+  `ci.yml`, and `verify.sh` fails until the two versions match.
+- **All four containers have a healthcheck,** and the API and the platform service start only when SpiceDB and the issuer are healthy. SpiceDB's
+  image does contain `grpc_health_probe`. The .NET image has `bash` but no `curl`, so `bash` makes the request; nothing is added to the image.
+- **Unhealthy is a label only.** Compose does not restart such a container, and the API recovers by itself when SpiceDB returns.
+- **`scripts/check-compose.py` keeps these rules,** and 6 deliberate breaks each failed it.
+
+**Not verified:** Dependabot itself, and the healthchecks under any orchestrator other than Compose (Kubernetes ignores them).

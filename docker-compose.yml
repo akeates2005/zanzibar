@@ -6,9 +6,14 @@
 # in its tokens), and the schema, tuples and matrix are proven by `zed validate`.
 #
 # The API serves the built client itself, so there is no separate web service. Only localhost can reach any published port.
+x-probe-times: &probe-times
+  interval: 5s
+  timeout: 3s
+  retries: 5
+
 services:
   spicedb:
-    image: authzed/spicedb:v1.57.1
+    image: authzed/spicedb:v1.57.1@sha256:9ea6df2d3cca23ed63aa7205639cf6babaaf1dc9a264ffb1f50c6455658fd6ba
     command:
       - serve
       - --datastore-engine=memory
@@ -19,6 +24,9 @@ services:
       SPICEDB_GRPC_PRESHARED_KEY: ${SPICEDB_PRESHARED_KEY:-zanzibar-dev-only-key}
     ports:
       - "127.0.0.1:50051:50051"
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      <<: *probe-times
     restart: unless-stopped
 
   issuer:
@@ -33,6 +41,10 @@ services:
       Issuer__WebOrigin: http://localhost:5080 # the client is served from the API's origin
     ports:
       - "127.0.0.1:5090:5090"
+    healthcheck:
+      # The image has bash but no curl, so bash makes the request itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5090 && printf 'GET /.well-known/openid-configuration HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      <<: *probe-times
     restart: unless-stopped
 
   # The platform's authorisation service, for other teams' programs. It serves nobody until `sync-registry` has run.
@@ -41,8 +53,10 @@ services:
       context: .
       dockerfile: src/Poc.AuthzService/Dockerfile
     depends_on:
-      - spicedb
-      - issuer
+      spicedb:
+        condition: service_healthy
+      issuer:
+        condition: service_healthy
     environment:
       Poc__SpiceDb__Endpoint: http://spicedb:50051
       Poc__SpiceDb__AllowInsecureTransport: "true" # plain HTTP, inside this private network only
@@ -53,6 +67,10 @@ services:
       Authentication__Audience: poc-authz
     ports:
       - "127.0.0.1:5070:5070"
+    healthcheck:
+      # The image has bash but no curl, so bash makes the request itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5070 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      <<: *probe-times
     restart: unless-stopped
 
   api:
@@ -60,8 +78,10 @@ services:
       context: .
       dockerfile: src/Poc.Api/Dockerfile
     depends_on:
-      - spicedb
-      - issuer
+      spicedb:
+        condition: service_healthy
+      issuer:
+        condition: service_healthy
     environment:
       Poc__SpiceDb__Endpoint: http://spicedb:50051
       Poc__SpiceDb__AllowInsecureTransport: "true" # plain HTTP, inside this private network only
@@ -73,4 +93,8 @@ services:
       Cors__WebOrigin: http://localhost:5080
     ports:
       - "127.0.0.1:5080:5080"
+    healthcheck:
+      # Answers 503 until the data is ready, and while SpiceDB cannot be reached. The image has bash but no curl, so bash makes the request itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5080 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200 '"]
+      <<: *probe-times
     restart: unless-stopped
